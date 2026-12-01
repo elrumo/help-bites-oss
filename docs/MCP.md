@@ -394,10 +394,11 @@ where you meet them in the panel; ask the server for the live list with `tools/l
 | `list_onboarding_flows` | A project's onboarding flows, drafts included, with what is published. |
 | `get_onboarding_flow` | One flow: steps, style, options, translations. |
 | `create_onboarding_flow` | Start a draft flow, with three starter steps unless you send your own. |
-| `update_onboarding_flow` | Edit the working copy (steps, look, options, translations). Apps keep the published version. |
+| `update_onboarding_flow` | Edit the working copy (steps, videos, look, options, kind, version audience, translations). Apps keep the published version. |
 | `delete_onboarding_flow` | Delete a flow: asks first. |
 | `publish_onboarding_flow` | Make the working copy the version apps get: asks first. |
 | `unpublish_onboarding_flow` | Take a flow offline; apps get a 404. |
+| `rearm_onboarding_flow` | Show a what's-new broadcast again to people who saw it (its next round): asks first. |
 | `translate_onboarding_flow` | Translate a flow into other languages with AI. |
 
 ### Email templates

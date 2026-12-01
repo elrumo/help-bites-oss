@@ -20,6 +20,7 @@ A flow is a list of steps under a **key**, the name your app asks for it by
 | `title` | Up to 120 characters. |
 | `body` | Up to 600 characters. Line breaks are kept. |
 | `imageUrl`, `imageAlt` | An optional picture (any https URL; uploads and brand kit files work too) and its description for screen readers. |
+| `videoUrl` | An optional MP4 or MOV (any https URL, or an upload in the panel, up to 100 MB) shown in place of the picture, muted and looping; the picture becomes its poster. |
 | `buttonLabel` | The button text. Empty uses the client's own: **Continue**, and **Get started** on the last step. |
 | `pricingTable` | The key of one of the project's [pricing tables](PRICING.md) to show under the text, such as a paywall at the end of the tour; choosing a plan finishes the tour. The public flow carries the published table as the step's `pricing` (null while it is a draft). `onboarding.js` draws it; the Swift snippet below shows the step's text only. |
 
@@ -53,6 +54,45 @@ not published.
 **Unpublish** makes the public URL answer `404`. The web script forgets its
 cached copy when it sees that, and the Swift snippet deletes its own, so the flow
 stops showing. Changing a published flow's key moves its URL in the same way.
+
+## What's new
+
+A flow of **kind** `whats-new` is a broadcast: a few screens about what changed,
+shown once to the people whose app version you pick, without them asking for it by
+key. Set it under **Audience** in the editor (`kind` and `audience` over the API):
+
+| Field | Meaning |
+|---|---|
+| `kind` | `onboarding` (default): a tour an app asks for by its key. `whats-new`: a broadcast apps list by their version. |
+| `audience.versions` | Up to 20 rules `{ op, version, to }`; an app whose version matches **any** of them gets it, and no rules means every version. `op` is `eq` (that version), `gte` (it or above), `gt` (above), `lte` (it or below), `lt` (below) or `between` (from `version` to `to`, both included). Versions are 1 to 4 numbers joined by dots (`0.8.6`); `1.2` equals `1.2.0`, and a build suffix such as ` (412)` or `-beta` is ignored. |
+| `round` | Starts at 1. **Show again** (the editor's menu, `POST /v1/admin/onboarding/flows/{id}/rearm`) adds one. |
+
+Like everything else in a flow, `kind` and `audience` reach apps when you publish.
+
+**Once per person, until you say so.** An app keeps the broadcasts it showed as
+`key` + `round`. Editing and publishing again changes the words people get the next
+time they see it, but it does not show it again to someone who saw it. **Show again**
+does: the next round reaches everyone it targets once more, at once, with no publish.
+
+**Listing what applies.** One public request returns the published broadcasts for
+an app version, newest first, each as the single read below gives it:
+
+```bash
+curl -s 'https://YOUR-SUPPORT-HOST/v1/onboarding/PROJECT_PUBLIC_KEY?appVersion=0.8.6&locale=es'
+# { "flows": [ { "key": "summer-update", "kind": "whats-new", "round": 1,
+#     "audience": { "versions": [{ "op": "gte", "version": "0.8.6", "to": "" }] }, "steps": [...], ... } ] }
+```
+
+`kind=onboarding` lists the tours instead. Without `appVersion` every published
+broadcast comes back with its audience, so a client with a cached list can check it
+again against its own version offline. `400` for an `appVersion` that is not a
+version.
+
+**From a notification.** The single read, `GET /v1/onboarding/{pk}/{key}`, ignores
+the audience: put the flow's key in a push notification's payload (for example
+`{ "aps": { ... }, "whatsNew": "summer-update" }`) and open the flow when the person
+taps it, whatever they saw before. HelpBites does not send the push itself; your own
+push service carries the key.
 
 ## Plug and play: web
 
@@ -407,7 +447,8 @@ curl -s https://YOUR-SUPPORT-HOST/v1/onboarding/PROJECT_PUBLIC_KEY/welcome
     "style": { "accent": "#0ea5e9", "background": "", "text": "", "radius": 20, "font": "system" },
     "look": { "scheme": "auto", "radius": 20, "shadow": "soft", "shadowCss": "0 1px 2px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.08)", "fontFamily": "ui-sans-serif, system-ui, sans-serif", "light": { "accent": "#0ea5e9", "background": "#ffffff", "surface": "#fafaf9", "text": "#1c1917", "muted": "#78716c", "border": "#e7e5e4" }, "dark": { "accent": "#0ea5e9", "background": "#0c0a09", "surface": "#1c1917", "text": "#f5f5f4", "muted": "#a8a29e", "border": "#292524" } },
     "options": { "skippable": true, "progress": "bar" },
-    "steps": [{ "id": "st_1", "title": "Welcome to Acme", "body": "Track every order in one place.", "imageUrl": "", "imageAlt": "", "buttonLabel": "" }]
+    "kind": "onboarding", "audience": { "versions": [] }, "round": 1,
+    "steps": [{ "id": "st_1", "title": "Welcome to Acme", "body": "Track every order in one place.", "imageUrl": "", "imageAlt": "", "videoUrl": "", "buttonLabel": "" }]
   }
 }
 ```

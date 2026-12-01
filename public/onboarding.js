@@ -55,7 +55,7 @@
  *
  * Restyle it from your CSS with variables on .help-bites-onboarding
  * (--hb-onboarding-accent, -on-accent, -bg, -text, -muted, -radius, -font,
- * -backdrop, -width) or parts (::part(card), overlay, progress, skip, media,
+ * -backdrop, -width) or parts (::part(card), overlay, progress, skip, media, video,
  * image, title, body, pricing, actions, back, next). Every outcome is also a
  * `helpbites:onboarding` event on window. The data is
  * GET /v1/onboarding/{pk}/{key} if you would rather draw your own.
@@ -248,7 +248,7 @@
       + '.step{display:flex;flex-direction:column;transition:opacity .2s ease,transform .22s ease}'
       + '.step.out{opacity:0;transform:translateX(var(--_dir,10px))}'
       + '.media{margin:16px 20px 0;aspect-ratio:4/3;display:grid;place-items:center;overflow:hidden;border-radius:max(0px,calc(var(--_r) - 8px));background:color-mix(in srgb,var(--_accent) 10%,transparent)}'
-      + '.media img{display:block;width:100%;height:100%;object-fit:contain}'
+      + '.media img,.media video{display:block;width:100%;height:100%;object-fit:contain}'
       + '.text{padding:22px 24px 0}'
       + '.text.solo{padding-top:36px}'
       + '.title{margin:0;font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-.015em;text-wrap:balance}'
@@ -288,7 +288,7 @@
 
   /** Draws `flow` into a new host: a dialog over the page, or inline in `target`. Returns a handle to close it. */
   function draw(flow, how) {
-    var steps = (flow.steps || []).filter(function (s) { return s && (s.title || s.body || s.imageUrl) })
+    var steps = (flow.steps || []).filter(function (s) { return s && (s.title || s.body || s.imageUrl || s.videoUrl) })
     if (!steps.length) return null
     var base = String(flow.locale || '').toLowerCase().split('-')[0]
     var words = WORDS[base] || WORDS.en
@@ -336,7 +336,18 @@
       skip.style.visibility = last ? 'hidden' : ''
       var next = function () {
         step.innerHTML = ''
-        if (s.imageUrl) {
+        if (s.videoUrl) {
+          // A video plays in place of the picture (its poster), muted and looping like a moving screenshot.
+          var media = el('div', 'media', 'media')
+          var video = el('video', '', 'video')
+          video.muted = true; video.loop = true; video.autoplay = true; video.playsInline = true; video.controls = false
+          video.setAttribute('playsinline', ''); video.setAttribute('aria-label', s.imageAlt || '')
+          if (s.imageUrl) video.poster = s.imageUrl
+          video.onerror = function () { media.remove(); text.classList.add('solo') }
+          video.src = s.videoUrl
+          media.appendChild(video)
+          step.appendChild(media)
+        } else if (s.imageUrl) {
           var media = el('div', 'media', 'media')
           var img = el('img', '', 'image')
           img.alt = s.imageAlt || ''
@@ -345,7 +356,7 @@
           media.appendChild(img)
           step.appendChild(media)
         }
-        var text = el('div', 'text' + (s.imageUrl ? '' : ' solo'))
+        var text = el('div', 'text' + (s.imageUrl || s.videoUrl ? '' : ' solo'))
         if (s.title) { var h = el('h2', 'title', 'title'); h.id = 'hb-onb-title'; h.textContent = s.title; text.appendChild(h) }
         if (s.body) { var p = el('p', 'body', 'body'); p.textContent = s.body; text.appendChild(p) }
         step.appendChild(text)

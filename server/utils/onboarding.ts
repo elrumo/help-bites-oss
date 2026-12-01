@@ -1,10 +1,11 @@
 import { createError, getHeader, getQuery, getRouterParam, setResponseHeader, type H3Event } from 'h3'
 import { matchLocale, normalizeLocale, parseAcceptLanguage } from '#shared/locales'
 import {
-  DEFAULT_ONBOARDING_OPTIONS, DEFAULT_ONBOARDING_STYLE, ONBOARDING_KEY, ONBOARDING_LIMITS, localizeOnboarding, normalizeOnboardingOptions, normalizeOnboardingStyle,
+  DEFAULT_ONBOARDING_OPTIONS, DEFAULT_ONBOARDING_STYLE, ONBOARDING_KEY, ONBOARDING_KINDS, ONBOARDING_LIMITS, audienceMatches, localizeOnboarding, normalizeOnboardingOptions, normalizeOnboardingStyle,
+  onboardingAudienceOf, onboardingKindOf, parseAppVersion, validateOnboardingAudience,
   onboardingKeyFrom, onboardingLocaleOf, onboardingStepsOf, onboardingTexts, onboardingTranslationsOf, starterSteps, translationFromTexts, translationTexts,
   validateOnboardingOptions, validateOnboardingStyle, validateOnboardingSteps, validateOnboardingTranslations,
-  type OnboardingOptions, type OnboardingStep, type OnboardingStyle, type OnboardingTranslations, type PublicOnboardingFlow
+  type OnboardingAudience, type OnboardingKind, type OnboardingOptions, type OnboardingStep, type OnboardingStyle, type OnboardingTranslations, type PublicOnboardingFlow
 } from '#shared/onboarding'
 import { findPricingTableByKey, publishedPricingTableByKey, readVisitor } from './pricing'
 import { readTargetLocales, translateMissing } from './translate'
@@ -63,8 +64,13 @@ const contentOf = (row: ParseObject) => ({
   style: normalizeOnboardingStyle(row.get('style')),
   options: normalizeOnboardingOptions(row.get('options')),
   locale: onboardingLocaleOf(row.get('locale')),
-  translations: onboardingTranslationsOf(row.get('translations'))
+  translations: onboardingTranslationsOf(row.get('translations')),
+  kind: onboardingKindOf(row.get('kind')),
+  audience: onboardingAudienceOf(row.get('audience'))
 })
+
+/** Starts at 1; "Show again" adds one, and clients show a broadcast once per round. */
+const roundOf = (row: ParseObject): number => typeof row.get('round') === 'number' && (row.get('round') as number) > 0 ? row.get('round') as number : 1
 
 /** The project's look (Brand kit) fills what a flow leaves to it. */
 export function flowProjectLook(project: ParseObject) {
@@ -77,7 +83,7 @@ export function flowStyleOf(project: ParseObject, style: OnboardingStyle) {
   return styleOf(project, undefined, { look: style, defaults: { radius: DEFAULT_ONBOARDING_STYLE.radius, font: DEFAULT_ONBOARDING_STYLE.font } })
 }
 
-type Snapshot = { name: string, steps: OnboardingStep[], style: OnboardingStyle, options: OnboardingOptions, locale: string, translations: OnboardingTranslations }
+type Snapshot = { name: string, steps: OnboardingStep[], style: OnboardingStyle, options: OnboardingOptions, locale: string, translations: OnboardingTranslations, kind: OnboardingKind, audience: OnboardingAudience }
 
 /** What an app receives for a published snapshot, in the first of `wanted` the flow has (its own language otherwise). */
 function toPublicFlow(project: ParseObject, row: ParseObject, snapshot: Snapshot, wanted: unknown[] = []): PublicOnboardingFlow {
@@ -94,6 +100,9 @@ function toPublicFlow(project: ParseObject, row: ParseObject, snapshot: Snapshot
     locales,
     version: typeof row.get('version') === 'number' ? row.get('version') as number : 0,
     publishedAt: iso(row.get('publishedAt')),
+    kind: snapshot.kind,
+    audience: snapshot.audience,
+    round: roundOf(row),
     project: { name: look.name, logoUrl: look.logoUrl },
     style: { ...snapshot.style, accent: snapshot.style.accent || finished.light.accent },
     look: finished,
@@ -105,7 +114,7 @@ function toPublicFlow(project: ParseObject, row: ParseObject, snapshot: Snapshot
 function publishedOf(row: ParseObject): Snapshot | null {
   const raw = row.get('published') as Record<string, unknown> | undefined
   if (!raw || typeof raw !== 'object') return null
-  return { name: String(raw.name || ''), steps: onboardingStepsOf(raw.steps), style: normalizeOnboardingStyle(raw.style), options: normalizeOnboardingOptions(raw.options), locale: onboardingLocaleOf(raw.locale), translations: onboardingTranslationsOf(raw.translations) }
+  return { name: String(raw.name || ''), steps: onboardingStepsOf(raw.steps), style: normalizeOnboardingStyle(raw.style), options: normalizeOnboardingOptions(raw.options), locale: onboardingLocaleOf(raw.locale), translations: onboardingTranslationsOf(raw.translations), kind: onboardingKindOf(raw.kind), audience: onboardingAudienceOf(raw.audience) }
 }
 
 export function serializeOnboardingFlow(project: ParseObject, row: ParseObject) {
@@ -118,6 +127,7 @@ export function serializeOnboardingFlow(project: ParseObject, row: ParseObject) 
     name: String(row.get('name') || ''),
     status,
     version: typeof row.get('version') === 'number' ? row.get('version') as number : 0,
+    round: roundOf(row),
     ...content,
     /** The working copy differs from what apps get. */
     changed: status === 'published' && JSON.stringify({ name: String(row.get('name') || ''), ...content }) !== JSON.stringify(published),
@@ -160,6 +170,15 @@ async function applyInput(project: ParseObject, row: ParseObject, body: Record<s
     const result = validateOnboardingOptions(body.options, normalizeOnboardingOptions(row.get('options')))
     errors.push(...result.errors)
     if (!result.errors.length) row.set('options', result.options)
+  }
+  if (body.kind !== undefined) {
+    if (!ONBOARDING_KINDS.includes(body.kind as OnboardingKind)) errors.push(`kind is one of ${ONBOARDING_KINDS.join(', ')}`)
+    else row.set('kind', body.kind)
+  }
+  if (body.audience !== undefined) {
+    const result = validateOnboardingAudience(body.audience)
+    errors.push(...result.errors)
+    if (!result.errors.length) row.set('audience', result.audience)
   }
   if (body.locale !== undefined) {
     const locale = normalizeLocale(body.locale)
@@ -230,6 +249,16 @@ export async function publishOnboardingFlow(row: ParseObject): Promise<void> {
   await row.save(null, MASTER)
 }
 
+/**
+ * "Show again": the next round of a flow. Clients that keep what they showed by key and round show it once more to
+ * everyone it reaches, at once (no publish needed). Edits stay in the working copy.
+ */
+export async function rearmOnboardingFlow(row: ParseObject): Promise<void> {
+  row.set('round', roundOf(row) + 1)
+  row.set('rearmedAt', new Date())
+  await row.save(null, MASTER)
+}
+
 /** Apps get a 404 and stop showing it; the published copy is kept for the next publish to replace. */
 export async function unpublishOnboardingFlow(row: ParseObject): Promise<void> {
   row.set('status', 'draft')
@@ -247,14 +276,44 @@ export async function publicOnboardingFlow(event: H3Event): Promise<PublicOnboar
   const published = row && row.get('status') === 'published' ? publishedOf(row) : null
   if (!row || !published) throw createError({ statusCode: 404, statusMessage: 'Flow not found' })
   setResponseHeader(event, 'Vary', 'Accept-Language')
-  // ?locale=es wins over the browser's Accept-Language; a language the flow lacks gets the flow's own.
-  const wanted = [getQuery(event).locale, ...parseAcceptLanguage(getHeader(event, 'accept-language'))]
-  const flow = toPublicFlow(project, row, published, wanted)
-  // A step with a pricing table carries it, in the flow's language, so one answer (and the copy an app keeps) has everything.
+  return await withPricing(event, project, toPublicFlow(project, row, published, wantedLocales(event)))
+}
+
+/** ?locale=es wins over the browser's Accept-Language; a language the flow lacks gets the flow's own. */
+const wantedLocales = (event: H3Event) => [getQuery(event).locale, ...parseAcceptLanguage(getHeader(event, 'accept-language'))]
+
+/** A step with a pricing table carries it, in the flow's language, so one answer (and the copy an app keeps) has everything. */
+async function withPricing(event: H3Event, project: ParseObject, flow: PublicOnboardingFlow): Promise<PublicOnboardingFlow> {
   const tables = new Map<string, Awaited<ReturnType<typeof publishedPricingTableByKey>>>()
   const visitor = readVisitor(getQuery(event).visitor)
   for (const key of new Set(flow.steps.map(s => s.pricingTable).filter(Boolean))) tables.set(key, await publishedPricingTableByKey(project, key, [flow.locale], event, visitor).catch(() => null))
   return { ...flow, steps: flow.steps.map(step => (step.pricingTable ? { ...step, pricing: tables.get(step.pricingTable) || null } : step)) }
+}
+
+/**
+ * The published flows of one kind (default `whats-new`), newest first, for an app to show the ones it has not shown yet.
+ * With `appVersion`, only those whose audience takes that version; without it, all of them (each carries its audience).
+ */
+export async function publicOnboardingFlows(event: H3Event): Promise<PublicOnboardingFlow[]> {
+  await rateLimit(`sb:rl:onboardingread:${clientIp(event) || 'ip'}`, LIMITS.onboardingReadsPerIp.limit, LIMITS.onboardingReadsPerIp.window)
+  const project = await findProjectByPublicKey(getRouterParam(event, 'pk') || '')
+  if (!project) throw createError({ statusCode: 404, statusMessage: 'Unknown project' })
+  const query = getQuery(event)
+  const kind = query.kind === undefined || query.kind === '' ? 'whats-new' : String(query.kind)
+  if (!ONBOARDING_KINDS.includes(kind as OnboardingKind)) badRequest(`kind is one of ${ONBOARDING_KINDS.join(', ')}`)
+  const appVersion = typeof query.appVersion === 'string' && query.appVersion ? query.appVersion : null
+  if (appVersion !== null && !parseAppVersion(appVersion)) badRequest('appVersion is like 0.8.6')
+  setResponseHeader(event, 'Vary', 'Accept-Language')
+  const wanted = wantedLocales(event)
+  const rows = await new (useParse()).Query('OnboardingFlow').equalTo('project', project).equalTo('status', 'published').descending('publishedAt').limit(ONBOARDING_LIMITS.flows).find(MASTER)
+  const flows: PublicOnboardingFlow[] = []
+  for (const row of rows) {
+    const published = publishedOf(row)
+    if (!published || published.kind !== kind) continue
+    if (appVersion !== null && !audienceMatches(published.audience, appVersion)) continue
+    flows.push(await withPricing(event, project, toPublicFlow(project, row, published, wanted)))
+  }
+  return flows
 }
 
 // ---- who finished it ---------------------------------------------------------------

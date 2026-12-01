@@ -4048,7 +4048,38 @@
       "noPricingTable": "None",
       "pricingDraft": "draft",
       "pricingTableHint": "Shows the table under the text: a paywall at the end of the tour. The step’s button becomes the quiet way on.",
-      "pricingNotPublished": "This table is a draft: the step shows its text only until you publish the table."
+      "pricingNotPublished": "This table is a draft: the step shows its text only until you publish the table.",
+      "audience": "Audience",
+      "kind": "Kind",
+      "kinds": {
+        "onboarding": "Onboarding",
+        "whatsNew": "What's new"
+      },
+      "kindHints": {
+        "onboarding": "A tour your app asks for by its key, such as the welcome screens.",
+        "whatsNew": "A broadcast: apps list the published ones for their version and show each one once. Show again (in the menu) shows it once more."
+      },
+      "appVersions": "App versions",
+      "appVersionsEvery": "Every version. Add a rule to send it to some versions only.",
+      "appVersionsAny": "Any rule that matches is enough.",
+      "versionOps": {
+        "eq": "Is",
+        "gte": "Is or above",
+        "gt": "Above",
+        "lte": "Is or below",
+        "lt": "Below",
+        "between": "Between"
+      },
+      "and": "and",
+      "addRule": "Add rule",
+      "removeRule": "Remove rule",
+      "versionInvalid": "Write each version like 0.8.6.",
+      "shownAgain": "Shown again once | Shown again {count} times",
+      "showAgain": "Show again",
+      "showAgainConfirm": "Show it once more to everyone it reaches, also people who saw it?",
+      "rearmedToast": "Apps show it again the next time they open",
+      "videoUrl": "Video",
+      "videoHint": "Optional. An MP4 or MOV shown in place of the picture; the picture becomes its poster."
     },
     "brand": {
       "viewPage": "View page",

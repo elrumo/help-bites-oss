@@ -65,7 +65,7 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
 **Onboarding** [ONBOARDING.md](ONBOARDING.md)
 
 - **Welcome screens from the panel.** Flows of up to 12 steps (title, text, a
-  picture, a button label) under a key your app asks for. Edit without shipping a
+  picture or video, a button label) under a key your app asks for. Edit without shipping a
   release; nothing changes for users until you publish the next version.
 - **One script tag or one Swift file.** `onboarding.js` (MIT) shows a flow once
   per browser, again after each publish, every time, or only when you call it;
@@ -81,6 +81,10 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
   identity token and HelpBites remembers whether they finished or skipped. Segments
   can ask for **Finished onboarding**, and `onboarding.completed` is an event that
   can start a sequence. A Swift snippet does the same.
+- **What's new broadcasts.** A flow of kind *What's new* goes to the app versions you
+  pick (that version, above, below, between); apps list the ones for their version with
+  one public read and show each once per person, until **Show again**. Its key in a push
+  payload opens it from a notification. Steps can play a video in place of the picture.
 - **A live preview** in the panel, drawn by the same script your site loads.
 - **A paywall at the end.** A step can show a pricing table under its text;
   choosing a plan finishes the tour.

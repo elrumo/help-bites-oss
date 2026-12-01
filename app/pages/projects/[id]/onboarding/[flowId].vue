@@ -29,6 +29,28 @@
             </UFormField>
           </section>
 
+          <section v-if="!lang" class="space-y-3 rounded-xl border border-default p-4">
+            <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.onboarding.audience') }}</h3>
+            <UFormField :label="$t('projectTools.onboarding.kind')" :help="form.kind === 'whats-new' ? $t('projectTools.onboarding.kindHints.whatsNew') : $t('projectTools.onboarding.kindHints.onboarding')">
+              <USelect v-model="form.kind" :items="kindItems" class="w-full sm:w-64" />
+            </UFormField>
+            <UFormField v-if="form.kind === 'whats-new'" :label="$t('projectTools.onboarding.appVersions')" :help="form.audience.versions.length ? $t('projectTools.onboarding.appVersionsAny') : $t('projectTools.onboarding.appVersionsEvery')" :error="rulesValid ? undefined : $t('projectTools.onboarding.versionInvalid')">
+              <div class="space-y-2">
+                <div v-for="(rule, r) in form.audience.versions" :key="r" class="flex flex-wrap items-center gap-2">
+                  <USelect v-model="rule.op" :items="versionOpItems" size="sm" class="w-36" />
+                  <UInput v-model="rule.version" placeholder="0.8.6" size="sm" class="w-28 font-mono" :maxlength="ONBOARDING_LIMITS.version" />
+                  <template v-if="rule.op === 'between'">
+                    <span class="text-xs text-muted">{{ $t('projectTools.onboarding.and') }}</span>
+                    <UInput v-model="rule.to" placeholder="0.9.0" size="sm" class="w-28 font-mono" :maxlength="ONBOARDING_LIMITS.version" />
+                  </template>
+                  <UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" square :aria-label="$t('projectTools.onboarding.removeRule')" @click="form.audience.versions.splice(r, 1)" />
+                </div>
+                <UButton icon="i-lucide-plus" :label="$t('projectTools.onboarding.addRule')" size="xs" color="neutral" variant="soft" :disabled="form.audience.versions.length >= ONBOARDING_LIMITS.versionRules" @click="form.audience.versions.push({ op: 'gte', version: '', to: '' })" />
+              </div>
+            </UFormField>
+            <p v-if="form.kind === 'whats-new' && flow.status === 'published' && (flow.round || 1) > 1" class="text-xs text-muted">{{ $t('projectTools.onboarding.shownAgain', { count: (flow.round || 1) - 1 }) }}</p>
+          </section>
+
           <LanguageTabs
             :source="form.locale" :languages="languages" :active="lang" :busy="busy === 'translate'" :error="translateError"
             @update:source="setSource" @select="lang = $event" @add="addLanguage" @remove="removeLanguage" @translate="translate"
@@ -100,6 +122,12 @@
                   <UFormField v-if="step.imageUrl" :label="$t('projectTools.onboarding.imageAlt')" :hint="$t('projectTools.onboarding.imageAltHint')">
                     <UInput v-model="step.imageAlt" :maxlength="ONBOARDING_LIMITS.alt" class="w-full" />
                   </UFormField>
+                  <UFormField :label="$t('projectTools.onboarding.videoUrl')" :help="$t('projectTools.onboarding.videoHint')" class="sm:col-span-2">
+                    <div class="flex gap-2">
+                      <UInput v-model="step.videoUrl" placeholder="https://…/clip.mp4" size="sm" class="w-full font-mono" />
+                      <UButton icon="i-lucide-upload" :label="$t('projectTools.onboarding.upload')" size="sm" color="neutral" variant="soft" :loading="uploadingVideo === step.id" @click="pickVideo(step)" />
+                    </div>
+                  </UFormField>
                   <UFormField :label="$t('projectTools.onboarding.buttonLabel')">
                     <UInput v-model="step.buttonLabel" :maxlength="ONBOARDING_LIMITS.label" :placeholder="i === form.steps.length - 1 ? $t('projectTools.onboarding.getStarted') : $t('projectTools.onboarding.continue')" class="w-full" />
                   </UFormField>
@@ -163,6 +191,7 @@
           </section>
 
           <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden" @change="upload">
+          <input ref="videoInput" type="file" accept="video/mp4,video/quicktime" class="hidden" @change="uploadVideo">
         </div>
 
         <aside class="space-y-3 lg:sticky lg:top-6 lg:self-start">
@@ -184,14 +213,14 @@
 </template>
 
 <script setup lang="ts">
-import { DEFAULT_ONBOARDING_STYLE, ONBOARDING_FONTS, ONBOARDING_KEY, ONBOARDING_LIMITS, ONBOARDING_PROGRESS, localizeOnboarding, newStepId, onboardingTexts, translationTexts, type OnboardingOptions, type OnboardingStep, type OnboardingStepText, type OnboardingStyle, type OnboardingTranslations } from '#shared/onboarding'
+import { APP_VERSION, DEFAULT_ONBOARDING_STYLE, ONBOARDING_FONTS, ONBOARDING_KEY, ONBOARDING_KINDS, ONBOARDING_LIMITS, ONBOARDING_PROGRESS, VERSION_OPS, localizeOnboarding, newStepId, onboardingTexts, translationTexts, type OnboardingAudience, type OnboardingKind, type OnboardingOptions, type OnboardingStep, type OnboardingStepText, type OnboardingStyle, type OnboardingTranslations } from '#shared/onboarding'
 import type { PublicPricingTable } from '#shared/pricing'
 import { ownLayer, resolveStyle, styleFrom } from '#shared/projectStyle'
 
 definePageMeta({ middleware: 'agent' })
 
-type Flow = { id: string, key: string, name: string, status: 'draft' | 'published', version: number, steps: OnboardingStep[], style: OnboardingStyle, options: OnboardingOptions, locale: string, translations: OnboardingTranslations, changed: boolean, published: any, path: string }
-type Form = Pick<Flow, 'name' | 'key' | 'steps' | 'style' | 'options' | 'locale' | 'translations'>
+type Flow = { id: string, key: string, name: string, status: 'draft' | 'published', version: number, round?: number, kind?: OnboardingKind, audience?: OnboardingAudience, steps: OnboardingStep[], style: OnboardingStyle, options: OnboardingOptions, locale: string, translations: OnboardingTranslations, changed: boolean, published: any, path: string }
+type Form = Pick<Flow, 'name' | 'key' | 'steps' | 'style' | 'options' | 'locale' | 'translations'> & { kind: OnboardingKind, audience: OnboardingAudience }
 
 const { api, projects, loadProjects } = useAgent()
 const { t } = useI18n()
@@ -203,20 +232,23 @@ const flowId = String(route.params.flowId)
 const project = computed(() => projects.value.find(p => p.id === id) || null)
 
 const flow = ref<Flow | null>(null)
-const form = ref<Form>({ name: '', key: '', steps: [], style: { accent: '', background: '', text: '', radius: 20, font: 'system' }, options: { skippable: true, progress: 'bar' }, locale: 'en', translations: {} })
+const form = ref<Form>({ name: '', key: '', steps: [], style: { accent: '', background: '', text: '', radius: 20, font: 'system' }, options: { skippable: true, progress: 'bar' }, locale: 'en', translations: {}, kind: 'onboarding', audience: { versions: [] } })
 const saved = ref('')
 const loading = ref(true)
 const error = ref('')
 const busy = ref('')
 
-const snapshot = (f: Form) => JSON.stringify({ name: f.name, key: f.key, steps: f.steps, style: f.style, options: f.options, locale: f.locale, translations: f.translations })
+const snapshot = (f: Form) => JSON.stringify({ name: f.name, key: f.key, steps: f.steps, style: f.style, options: f.options, locale: f.locale, translations: f.translations, kind: f.kind, audience: f.audience })
 const dirty = computed(() => !!flow.value && snapshot(form.value) !== saved.value)
 const keyValid = computed(() => ONBOARDING_KEY.test(form.value.key.trim()))
+const rulesValid = computed(() => form.value.kind !== 'whats-new' || form.value.audience.versions.every(r => APP_VERSION.test(r.version.trim()) && (r.op !== 'between' || APP_VERSION.test(r.to.trim()))))
+const kindItems = computed(() => ONBOARDING_KINDS.map(value => ({ value, label: t(`projectTools.onboarding.kinds.${value === 'whats-new' ? 'whatsNew' : value}`) })))
+const versionOpItems = computed(() => VERSION_OPS.map(value => ({ value, label: t(`projectTools.onboarding.versionOps.${value}`) })))
 const publishLabel = computed(() => flow.value?.status !== 'published' ? t('projectTools.shared.publish') : dirty.value || flow.value.changed ? t('projectTools.onboarding.publishChanges') : t('projectTools.onboarding.published'))
 
 function fill(next: Flow) {
   flow.value = next
-  form.value = JSON.parse(JSON.stringify({ name: next.name, key: next.key, steps: next.steps, style: next.style, options: next.options, locale: next.locale || 'en', translations: next.translations || {} }))
+  form.value = JSON.parse(JSON.stringify({ name: next.name, key: next.key, steps: next.steps, style: next.style, options: next.options, locale: next.locale || 'en', translations: next.translations || {}, kind: next.kind || 'onboarding', audience: next.audience || { versions: [] } }))
   if (lang.value && !form.value.translations[lang.value]) lang.value = ''
   saved.value = snapshot(form.value)
   previewStep.value = Math.min(previewStep.value, Math.max(0, next.steps.length - 1))
@@ -234,6 +266,7 @@ async function load() {
 
 async function save(quiet = false) {
   if (!keyValid.value) { error.value = t('projectTools.onboarding.keyInvalid'); return false }
+  if (!rulesValid.value) { error.value = t('projectTools.onboarding.versionInvalid'); return false }
   busy.value = 'save'
   error.value = ''
   try {
@@ -251,12 +284,12 @@ async function save(quiet = false) {
   }
 }
 
-async function act(action: 'publish' | 'unpublish') {
+async function act(action: 'publish' | 'unpublish' | 'rearm') {
   busy.value = action
   error.value = ''
   try {
     fill((await api<{ flow: Flow }>(`/admin/onboarding/flows/${flowId}/${action}`, { method: 'POST' })).flow)
-    toast.add({ title: action === 'publish' ? t('projectTools.onboarding.publishedToast', { version: flow.value!.version }) : t('projectTools.onboarding.unpublishedToast'), icon: 'i-lucide-check', color: 'success' })
+    toast.add({ title: action === 'publish' ? t('projectTools.onboarding.publishedToast', { version: flow.value!.version }) : action === 'rearm' ? t('projectTools.onboarding.rearmedToast') : t('projectTools.onboarding.unpublishedToast'), icon: 'i-lucide-check', color: 'success' })
   } catch (e: any) {
     error.value = e?.message || t('projectTools.onboarding.saveError')
   } finally {
@@ -294,6 +327,7 @@ const menu = computed(() => [[
   { label: t('projectTools.onboarding.downloadOffline'), icon: 'i-lucide-download', disabled: !flow.value?.published, onSelect: downloadOfflineCopy },
   { label: t('projectTools.onboarding.openJson'), icon: 'i-lucide-braces', disabled: flow.value?.status !== 'published', onSelect: () => window.open(`${appUrl.value}${flow.value?.path}`, '_blank') }
 ], [
+  ...(flow.value?.status === 'published' && flow.value.kind === 'whats-new' ? [{ label: t('projectTools.onboarding.showAgain'), icon: 'i-lucide-rotate-ccw', onSelect: () => { if (confirm(t('projectTools.onboarding.showAgainConfirm'))) act('rearm') } }] : []),
   ...(flow.value?.status === 'published' ? [{ label: t('projectTools.onboarding.unpublish'), icon: 'i-lucide-eye-off', onSelect: () => act('unpublish') }] : []),
   { label: t('projectTools.onboarding.deleteFlow'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: remove }
 ]])
@@ -356,7 +390,7 @@ function move(index: number, by: number) {
 }
 
 function addStep() {
-  form.value.steps.push({ id: newStepId(), title: '', body: '', imageUrl: '', imageAlt: '', buttonLabel: '', pricingTable: '' })
+  form.value.steps.push({ id: newStepId(), title: '', body: '', imageUrl: '', imageAlt: '', videoUrl: '', buttonLabel: '', pricingTable: '' })
   previewStep.value = form.value.steps.length - 1
 }
 
@@ -372,6 +406,35 @@ let uploadFor = ''
 function pickImage(stepId: string) {
   uploadFor = stepId
   fileInput.value?.click()
+}
+
+const videoInput = ref<HTMLInputElement | null>(null)
+const uploadingVideo = ref('')
+let videoFor = ''
+function pickVideo(step: OnboardingStep) {
+  videoFor = step.id
+  videoInput.value?.click()
+}
+
+/** A step's video goes through the same upload route as pictures (MP4 or MOV, up to 100 MB). */
+async function uploadVideo(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  const step = form.value.steps.find(s => s.id === videoFor)
+  if (!file || !step) return
+  uploadingVideo.value = step.id
+  error.value = ''
+  try {
+    const body = new FormData()
+    body.append('project', id)
+    body.append('file', file)
+    step.videoUrl = (await api<{ url: string }>('/admin/onboarding/images', { method: 'POST', body })).url
+  } catch (e: any) {
+    error.value = e?.message || t('projectTools.onboarding.uploadError')
+  } finally {
+    uploadingVideo.value = ''
+    input.value = ''
+  }
 }
 
 async function upload(event: Event) {

@@ -13,6 +13,16 @@ enum OnboardingLimits {
   static let label = 40
   static let alt = 200
   static let radius = 32
+  /// Version rules of an audience, and the length of one version.
+  static let versionRules = 20
+  static let version = 24
+  /// `ONBOARDING_KINDS`: a tour an app asks for by key, or a what's-new broadcast apps list by their version.
+  static let kinds: [(id: String, label: String)] = [("onboarding", String(localized: "Onboarding")), ("whats-new", String(localized: "What's new"))]
+  /// `VERSION_OPS`, in the words of the editor.
+  static let versionOps: [(id: String, label: String)] = [("eq", String(localized: "Is")), ("gte", String(localized: "Is or above")), ("gt", String(localized: "Above")), ("lte", String(localized: "Is or below")), ("lt", String(localized: "Below")), ("between", String(localized: "Between"))]
+  /// `APP_VERSION`: 1 to 4 whole numbers joined by dots.
+  static let appVersion = "^\\d{1,6}(\\.\\d{1,6}){0,3}$"
+  static func validVersion(_ value: String) -> Bool { value.range(of: appVersion, options: .regularExpression) != nil }
   /// A flow's key: lowercase letters, digits and dashes.
   static let key = "^[a-z0-9][a-z0-9-]{0,39}$"
   static let fonts: [(id: String, label: String)] = [("system", String(localized: "System")), ("rounded", String(localized: "Rounded")), ("serif", String(localized: "Serif")), ("mono", String(localized: "Mono"))]
@@ -29,6 +39,8 @@ struct OnboardingStep: Codable, Identifiable, Equatable, Sendable {
   /// '' for a step without a picture.
   var imageUrl = ""
   var imageAlt = ""
+  /// A video (MP4 or MOV) shown in place of the picture, which becomes its poster; '' for none.
+  var videoUrl = ""
   /// '' uses the client's own: Continue, and Get started on the last step.
   var buttonLabel = ""
   /// The key of a pricing table of the project to show under the text (a paywall at the end of the tour); '' for none.
@@ -49,6 +61,7 @@ extension OnboardingStep {
     body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
     imageUrl = try c.decodeIfPresent(String.self, forKey: .imageUrl) ?? ""
     imageAlt = try c.decodeIfPresent(String.self, forKey: .imageAlt) ?? ""
+    videoUrl = try c.decodeIfPresent(String.self, forKey: .videoUrl) ?? ""
     buttonLabel = try c.decodeIfPresent(String.self, forKey: .buttonLabel) ?? ""
     pricingTable = try c.decodeIfPresent(String.self, forKey: .pricingTable) ?? ""
   }
@@ -63,6 +76,36 @@ struct OnboardingStyle: Codable, Equatable, Sendable {
   var radius: Int
   /// system, rounded, serif or mono.
   var font: String
+}
+
+/// One rule of an audience (`VersionRule`): eq, gte, gt, lte, lt or between; `to` is between's upper end.
+struct OnboardingVersionRule: Codable, Equatable, Identifiable, Sendable {
+  var op = "gte"
+  var version = ""
+  var to = ""
+  /// Only for the editor's lists (not sent).
+  var id = UUID()
+  enum CodingKeys: String, CodingKey { case op, version, to }
+
+  init(op: String = "gte", version: String = "", to: String = "") { self.op = op; self.version = version; self.to = to }
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    op = try c.decodeIfPresent(String.self, forKey: .op) ?? "eq"
+    version = try c.decodeIfPresent(String.self, forKey: .version) ?? ""
+    to = try c.decodeIfPresent(String.self, forKey: .to) ?? ""
+  }
+  static func == (a: Self, b: Self) -> Bool { a.op == b.op && a.version == b.version && a.to == b.to }
+  var isValid: Bool { OnboardingLimits.validVersion(version) && (op != "between" || OnboardingLimits.validVersion(to)) }
+}
+
+/// Who a flow is for (`OnboardingAudience`): apps whose version matches any rule; no rules, every version.
+struct OnboardingAudience: Codable, Equatable, Sendable {
+  var versions: [OnboardingVersionRule] = []
+  init(versions: [OnboardingVersionRule] = []) { self.versions = versions }
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    versions = try c.decodeIfPresent([OnboardingVersionRule].self, forKey: .versions) ?? []
+  }
 }
 
 struct OnboardingOptions: Codable, Equatable, Sendable {
@@ -170,6 +213,11 @@ struct OnboardingFlow: Codable, Identifiable, Equatable, Sendable {
   var steps: [OnboardingStep]
   var style: OnboardingStyle
   var options: OnboardingOptions
+  /// onboarding or whats-new (older servers send neither: onboarding).
+  var kind: String?
+  var audience: OnboardingAudience?
+  /// Counts "Show again": apps show a broadcast once per round.
+  var round: Int?
   /// The language the steps are written in.
   var locale: String
   var translations: [String: OnboardingTranslation]
@@ -191,6 +239,8 @@ struct OnboardingDraft: Equatable, Encodable, Sendable {
   var steps: [OnboardingStep]
   var style: OnboardingStyle
   var options: OnboardingOptions
+  var kind: String
+  var audience: OnboardingAudience
   var locale: String
   var translations: [String: OnboardingTranslation]
   /// The languages the saved flow has: one the draft dropped is sent as null, since a PATCH only replaces the languages it names.
@@ -202,12 +252,14 @@ struct OnboardingDraft: Equatable, Encodable, Sendable {
     steps = flow.steps
     style = flow.style
     options = flow.options
+    kind = flow.kind ?? "onboarding"
+    audience = flow.audience ?? OnboardingAudience()
     locale = flow.locale
     translations = flow.translations
     savedLanguages = flow.translations.keys.sorted()
   }
 
-  enum CodingKeys: String, CodingKey { case name, key, steps, style, options, locale, translations }
+  enum CodingKeys: String, CodingKey { case name, key, steps, style, options, kind, audience, locale, translations }
 
   func encode(to encoder: Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
@@ -216,6 +268,8 @@ struct OnboardingDraft: Equatable, Encodable, Sendable {
     try c.encode(steps, forKey: .steps)
     try c.encode(style, forKey: .style)
     try c.encode(options, forKey: .options)
+    try c.encode(kind, forKey: .kind)
+    try c.encode(audience, forKey: .audience)
     try c.encode(locale, forKey: .locale)
     // The flow's own language cannot also be a translation.
     var next: [String: OnboardingTranslation?] = translations.filter { !ContentLocale.same($0.key, locale) }

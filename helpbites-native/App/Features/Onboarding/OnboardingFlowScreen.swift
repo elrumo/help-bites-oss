@@ -25,7 +25,7 @@ struct OnboardingFlowScreen: View {
   @State private var confirm: Confirm?
   @State private var sharedFile: EmailSharedFile?
 
-  private enum Confirm: String, Identifiable { case unpublish, delete; var id: String { rawValue } }
+  private enum Confirm: String, Identifiable { case unpublish, delete, rearm; var id: String { rawValue } }
 
   /// The preview sits beside the form on iPad and the Mac.
   private var wide: Bool { sizeClass != .compact }
@@ -48,13 +48,15 @@ struct OnboardingFlowScreen: View {
     }
     .projectScreen(projectId, flow?.name ?? "Flow")
     .toolbar { if let flow { toolbar(flow) } }
-    .confirmationDialog(confirm == .delete ? "Delete this flow?" : "Unpublish this flow?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible, presenting: confirm) { item in
+    .confirmationDialog(confirm == .delete ? "Delete this flow?" : confirm == .rearm ? "Show it again?" : "Unpublish this flow?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible, presenting: confirm) { item in
       switch item {
       case .unpublish: Button("Unpublish") { Task { await run("unpublish") } }
       case .delete: Button("Delete flow", role: .destructive) { Task { await delete() } }
+      case .rearm: Button("Show again") { Task { await run("rearm") } }
       }
     } message: { item in
       switch item {
+      case .rearm: Text("Everyone it reaches sees it once more, also people who saw it. Apps pick it up the next time they open.")
       case .unpublish: Text("Its URL answers 404 and apps stop showing it. The published copy is kept until you publish again.")
       case .delete: Text("Apps asking for it get a 404 and stop showing it. This cannot be undone.")
       }
@@ -78,6 +80,9 @@ struct OnboardingFlowScreen: View {
       Menu {
         if flow.isPublished {
           Button { confirm = .unpublish } label: { Label("Unpublish", systemImage: "eye.slash") }.disabled(busy != "")
+        }
+        if flow.isPublished && flow.kind == "whats-new" {
+          Button { confirm = .rearm } label: { Label("Show again", systemImage: "arrow.counterclockwise") }.disabled(busy != "")
         }
         Button { download(flow) } label: { Label("Download offline copy", systemImage: "arrow.down.doc") }.disabled(flow.published == nil)
         Button { Clipboard.copy(snippet(flow)) } label: { Label("Copy install snippet", systemImage: "chevron.left.forwardslash.chevron.right") }
@@ -146,6 +151,8 @@ struct OnboardingFlowScreen: View {
         }
       }
 
+      audience(flow, draft)
+
       HStack {
         SectionLabel("Steps")
         Text("\(draft.wrappedValue.steps.count) of \(OnboardingLimits.steps)").font(.lnCaption).foregroundStyle(Theme.textMuted).monospacedDigit()
@@ -200,6 +207,46 @@ struct OnboardingFlowScreen: View {
     }
   }
 
+  /// What the flow is for, and for a what's-new broadcast the app versions it goes to.
+  private func audience(_ flow: OnboardingFlow, _ draft: Binding<OnboardingDraft>) -> some View {
+    LegalPanel("Audience") {
+      LabeledField(label: "Kind", hint: draft.wrappedValue.kind == "whats-new"
+        ? "A broadcast: apps list the published ones for their version and show each once. Show again (in More) re-shows it."
+        : "A tour your app asks for by its key, such as the welcome screens.") {
+        Picker("Kind", selection: draft.kind) {
+          ForEach(OnboardingLimits.kinds, id: \.id) { Text($0.label).tag($0.id) }
+        }
+        .pickerStyle(.segmented).labelsHidden()
+      }
+      if draft.wrappedValue.kind == "whats-new" {
+        LabeledField(label: "App versions", hint: draft.wrappedValue.audience.versions.isEmpty
+          ? "Every version. Add a rule to send it to some versions only; any rule that matches is enough."
+          : "Any rule that matches is enough. Versions look like 0.8.6.") {
+          ForEach(draft.audience.versions) { $rule in
+            HStack(spacing: 8) {
+              Picker("Rule", selection: $rule.op) {
+                ForEach(OnboardingLimits.versionOps, id: \.id) { Text($0.label).tag($0.id) }
+              }
+              .pickerStyle(.menu).labelsHidden().fixedSize()
+              TextField("0.8.6", text: $rule.version).textFieldStyle(.linear).font(.lnMono).keyboardType(.decimalPad)
+              if rule.op == "between" {
+                Text("and").font(.lnMeta).foregroundStyle(Theme.textMuted)
+                TextField("0.9.0", text: $rule.to).textFieldStyle(.linear).font(.lnMono).keyboardType(.decimalPad)
+              }
+              Button { draft.wrappedValue.audience.versions.removeAll { $0.id == rule.id } } label: { Image(systemName: "xmark") }
+                .buttonStyle(.lnGhost).accessibilityLabel("Remove rule")
+            }
+          }
+          Button { draft.wrappedValue.audience.versions.append(OnboardingVersionRule()) } label: { Label("Add rule", systemImage: "plus") }
+            .buttonStyle(.lnSecondaryCompact).disabled(draft.wrappedValue.audience.versions.count >= OnboardingLimits.versionRules)
+        }
+        if flow.isPublished, let round = flow.round, round > 1 {
+          Text("Shown again \(round - 1) times.").font(.lnCaption).foregroundStyle(Theme.textMuted)
+        }
+      }
+    }
+  }
+
   // MARK: Actions
 
   private func apply(_ flow: OnboardingFlow) {
@@ -234,6 +281,7 @@ struct OnboardingFlowScreen: View {
     body.key = body.key.trimmingCharacters(in: .whitespaces).lowercased()
     if body.name.isEmpty { error = String(localized: "Give the flow a name."); return }
     if !OnboardingLimits.validKey(body.key) { error = OnboardingLimits.keyRule; return }
+    if body.kind == "whats-new", !body.audience.versions.allSatisfy(\.isValid) { error = String(localized: "Write each version like 0.8.6."); return }
     busy = "save"
     error = ""
     defer { busy = "" }
@@ -252,7 +300,7 @@ struct OnboardingFlowScreen: View {
     apply(response.flow)
   }
 
-  /// publish or unpublish.
+  /// publish, unpublish or rearm (Show again).
   private func run(_ action: String) async {
     busy = action
     error = ""
@@ -331,6 +379,7 @@ private struct OnboardingStepCard: View {
   @Environment(SessionStore.self) private var session
   @State private var photo: PhotosPickerItem?
   @State private var importing = false
+  @State private var importingVideo = false
   @State private var uploading = false
   @State private var error = ""
 
@@ -341,6 +390,7 @@ private struct OnboardingStepCard: View {
       OnboardingTextField(label: "Title", text: $step.title, limit: OnboardingLimits.title)
       OnboardingTextField(label: "Body", text: $step.body, limit: OnboardingLimits.body, multiline: true)
       image
+      video
       if !step.imageUrl.isEmpty {
         OnboardingTextField(label: "Image description", text: $step.imageAlt, limit: OnboardingLimits.alt, placeholder: String(localized: "What the picture shows, for screen readers"))
       }
@@ -364,6 +414,42 @@ private struct OnboardingStepCard: View {
         if !step.pricingTable.isEmpty && chosen == nil { Text(step.pricingTable).tag(step.pricingTable) }
       }
       .pickerStyle(.menu).labelsHidden()
+    }
+  }
+
+  /// A video shown in place of the picture (which becomes its poster): any https URL of an MP4 or MOV, or an upload.
+  private var video: some View {
+    LabeledField(label: "Video", hint: "Optional. An MP4 or MOV, shown in place of the picture; the picture becomes its poster.") {
+      TextField("https://", text: $step.videoUrl).textFieldStyle(.linear).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+      FlowLayout(spacing: 8) {
+        Button("Upload video…") { importingVideo = true }.buttonStyle(.lnSecondaryCompact)
+        if !step.videoUrl.isEmpty { Button("Remove video") { step.videoUrl = "" }.buttonStyle(.lnGhost) }
+      }
+      .disabled(uploading)
+    }
+    .fileImporter(isPresented: $importingVideo, allowedContentTypes: [.mpeg4Movie, .quickTimeMovie]) { result in
+      switch result {
+      case .failure(let failure): error = failure.localizedDescription
+      case .success(let url):
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { error = String(localized: "Could not read that file."); return }
+        let mov = url.pathExtension.lowercased() == "mov"
+        Task { await uploadVideo(data, filename: mov ? "video.mov" : "video.mp4", mime: mov ? "video/quicktime" : "video/mp4") }
+      }
+    }
+  }
+
+  /// `POST /v1/admin/onboarding/images` takes MP4 and MOV videos too (up to 100 MB).
+  private func uploadVideo(_ data: Data, filename: String, mime: String) async {
+    uploading = true
+    error = ""
+    defer { uploading = false }
+    do {
+      let stored: Attachment = try await session.upload("/v1/admin/onboarding/images", fields: ["project": projectId], file: data, filename: filename, mimeType: mime)
+      step.videoUrl = stored.url
+    } catch {
+      self.error = error.localizedDescription
     }
   }
 

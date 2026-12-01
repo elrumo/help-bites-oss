@@ -1710,9 +1710,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
       project: { ...projectId, in: 'query' },
       name: { type: 'string', description: 'The flow\'s name, up to 80 characters. Default Welcome.' },
       key: { type: 'string', description: 'The name apps ask for it by: 1 to 40 lowercase letters, digits and dashes. Default: made from the name.' },
-      steps: { type: 'array', items: { type: 'object' }, description: 'The steps, up to 12, each `{ title (up to 120 characters), body (up to 600), imageUrl (an http(s) URL or empty), imageAlt, buttonLabel (up to 40), pricingTable (the key of one of the project\'s pricing tables, or empty) }`.' },
+      steps: { type: 'array', items: { type: 'object' }, description: 'The steps, up to 12, each `{ title (up to 120 characters), body (up to 600), imageUrl (an http(s) URL or empty), imageAlt, videoUrl (an MP4 or MOV http(s) URL shown in place of the picture, or empty), buttonLabel (up to 40), pricingTable (the key of one of the project\'s pricing tables, or empty) }`.' },
       style: { type: 'object', description: 'The look: `{ accent, background, text }` as #rrggbb or empty for the project\'s, `radius` (0 to 32), `font` (system, rounded, serif or mono).' },
       options: { type: 'object', description: '`{ skippable: true or false, progress: bar, dots or none }`.' },
+      kind: { type: 'string', enum: ['onboarding', 'whats-new'], description: 'onboarding: a tour an app asks for by its key. whats-new: a broadcast apps list by their version and show once per round. Default onboarding.' },
+      audience: { type: 'object', description: 'The app versions it is for, sent whole: `{ versions: [{ op, version, to }] }`, op one of eq, gte, gt, lte, lt, between (to is the upper end of between, both ends included), versions like 0.8.6, up to 20 rules; any rule matching is enough. No rules: every version.' },
       locale: { type: 'string', description: 'The language the flow is written in, a tag such as en or pt-BR. Default en.' },
       translations: { type: 'object', description: 'Other languages, by tag: `{ es: { name, steps: { "<stepId>": { title, body, imageAlt, buttonLabel } } } }`.' }
     }
@@ -1724,9 +1726,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
       id: id('onboarding flow'),
       name: { type: 'string', description: 'The flow\'s name, up to 80 characters.' },
       key: { type: 'string', description: 'The name apps ask for it by: 1 to 40 lowercase letters, digits and dashes.' },
-      steps: { type: 'array', items: { type: 'object' }, description: 'The whole list of up to 12 steps, each `{ id?, title (up to 120 characters), body (up to 600), imageUrl (an http(s) URL or empty), imageAlt, buttonLabel (up to 40), pricingTable (the key of one of the project\'s pricing tables, or empty) }`.' },
+      steps: { type: 'array', items: { type: 'object' }, description: 'The whole list of up to 12 steps, each `{ id?, title (up to 120 characters), body (up to 600), imageUrl (an http(s) URL or empty), imageAlt, videoUrl (an MP4 or MOV http(s) URL shown in place of the picture, or empty), buttonLabel (up to 40), pricingTable (the key of one of the project\'s pricing tables, or empty) }`.' },
       style: { type: 'object', description: 'The look, merged key by key: `{ accent, background, text }` as #rrggbb or empty, `radius` (0 to 32), `font` (system, rounded, serif or mono).' },
       options: { type: 'object', description: 'Merged key by key: `{ skippable: true or false, progress: bar, dots or none }`.' },
+      kind: { type: 'string', enum: ['onboarding', 'whats-new'], description: 'onboarding: a tour an app asks for by its key. whats-new: a broadcast apps list by their version and show once per round. Default onboarding.' },
+      audience: { type: 'object', description: 'The app versions it is for, sent whole: `{ versions: [{ op, version, to }] }`, op one of eq, gte, gt, lte, lt, between (to is the upper end of between, both ends included), versions like 0.8.6, up to 20 rules; any rule matching is enough. No rules: every version.' },
       locale: { type: 'string', description: 'The language the flow is written in, a tag such as en or pt-BR.' },
       translations: { type: 'object', description: 'Languages by tag, each `{ name, steps: { "<stepId>": { title, body, imageAlt, buttonLabel } } }`: a language you send REPLACES that language and a null value removes it. translate_onboarding_flow fills this with AI.' }
     }
@@ -1744,6 +1748,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
   {
     name: 'unpublish_onboarding_flow', title: 'Take an onboarding flow offline', method: 'POST', path: '/v1/admin/onboarding/flows/{id}/unpublish',
     description: 'Back to draft: the public URL answers 404 and apps stop showing it. The version number is kept, so the next publish counts on from it.',
+    params: { id: id('onboarding flow') }
+  },
+  {
+    name: 'rearm_onboarding_flow', title: 'Show an onboarding flow again', method: 'POST', path: '/v1/admin/onboarding/flows/{id}/rearm',
+    description: 'Starts the next round of a flow: apps that show a what\'s-new broadcast once per round show it once more to everyone it reaches, also people who saw it, at once. Publishing again does not re-show a broadcast; this does. Confirm with the user first.',
     params: { id: id('onboarding flow') }
   },
   {

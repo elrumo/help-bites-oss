@@ -3,7 +3,7 @@ import { Client } from 'minio'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MIME_TYPES, type Attachment } from '#shared/support'
 import { compressImage, imageVariants, type ImageVariant, type ModernFormat } from './imageCompress'
 import { KNOWLEDGE_DOC_MAX_BYTES, KNOWLEDGE_DOC_EXTENSIONS } from '#shared/knowledge'
-import { formatLimit, itemFileExtension, itemFileMaxBytes, itemFileMime, ITEM_BLOCKED_EXTENSIONS, ITEM_FILE_TYPES, looksExecutable, type ItemAttachment } from '#shared/itemAttachments'
+import { formatLimit, itemFileExtension, itemFileMaxBytes, itemFileMime, ITEM_BLOCKED_EXTENSIONS, ITEM_FILE_TYPES, ITEM_VIDEO_MAX_BYTES, looksExecutable, type ItemAttachment } from '#shared/itemAttachments'
 
 // Attachments go straight to any S3-compatible bucket; Parse never sees them.
 // Keys are unguessable and prefixed by project, so the message POST can check
@@ -142,6 +142,22 @@ export async function storeItemFile(file: { filename: string, data: Buffer }, pr
     throw error
   }
   return { url: `${String(process.env.S3_PUBLIC_URL || '').replace(/\/+$/, '')}/${key}`, name, mime, size: file.data.length }
+}
+
+/** `video/mp4` or `video/quicktime` for an ISO media file (an `ftyp` box first), else ''. */
+export function videoMimeOf(data: Buffer): string {
+  if (data.length < 12 || data.toString('latin1', 4, 8) !== 'ftyp') return ''
+  return data.toString('latin1', 8, 12) === 'qt  ' ? 'video/quicktime' : 'video/mp4'
+}
+
+/** A video for an onboarding step, served inline (players stream it with range requests). Counts against the workspace's storage. */
+export async function storeOnboardingVideo(data: Buffer, projectId: string, workspaceId: string): Promise<Attachment> {
+  const mime = videoMimeOf(data)
+  if (!mime) throw createError({ statusCode: 415, statusMessage: 'Only MP4 and MOV videos are accepted' })
+  if (data.length > ITEM_VIDEO_MAX_BYTES) throw createError({ statusCode: 413, statusMessage: `Video is larger than ${formatLimit(ITEM_VIDEO_MAX_BYTES)}` })
+  const key = `${projectId}/onboarding/${randomUUID()}.${mime === 'video/quicktime' ? 'mov' : 'mp4'}`
+  const url = await storePublicFile(key, data, mime, workspaceId)
+  return { url, mime, size: data.length }
 }
 
 /** A <picture> of stored variants (modern first, the fallback last as the <img>), for a post's HTML or a page. */

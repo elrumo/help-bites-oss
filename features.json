@@ -1200,7 +1200,7 @@
       "id": "onboarding",
       "name": "Onboarding flows",
       "category": "product",
-      "summary": "Welcome screens written in the panel and published as versions, in any number of languages; a web script or a SwiftUI file shows them once from a copy the app keeps, so they still show when HelpBites is unreachable. Given the person's identity token, the script (or one POST) reports who finished or skipped, which the Finished onboarding segment field and the onboarding.completed event use.",
+      "summary": "Welcome screens written in the panel and published as versions, in any number of languages; a web script or a SwiftUI file shows them once from a copy the app keeps, so they still show when HelpBites is unreachable. A flow of kind whats-new is a broadcast to the app versions it targets (exact, above, below, ranges), listed by version and shown once per round until Show again; a step can play a video. Given the person's identity token, the script (or one POST) reports who finished or skipped, which the Finished onboarding segment field and the onboarding.completed event use.",
       "editions": [
         "community",
         "cloud"

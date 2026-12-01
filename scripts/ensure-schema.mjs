@@ -1257,7 +1257,13 @@ const SCHEMAS = {
       translations: { type: 'Object' },
       published: { type: 'Object' },
       publishedAt: { type: 'Date' },
-      version: { type: 'Number' }
+      version: { type: 'Number' },
+      // onboarding | whats-new, and who a whats-new broadcast is for: { versions: [{ op, version, to }] } (shared/onboarding.ts).
+      kind: { type: 'String' },
+      audience: { type: 'Object' },
+      // Counts "Show again" (starts at 1): apps show a broadcast once per round.
+      round: { type: 'Number' },
+      rearmedAt: { type: 'Date' }
     },
     indexes: {
       project_key: { _p_project: 1, key: 1 }
