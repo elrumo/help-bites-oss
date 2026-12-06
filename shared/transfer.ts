@@ -58,7 +58,7 @@ export const IMPORT_ORDER = [
   'Sequence',
   'ErrorAnalysis',
   'ErrorReport',
-  // Connections and files come last: they only point at a project, a form or a contact.
+  // Connections, files and questionnaire responses come last: they only point at a project, a form or a contact.
   'ContactSource',
   'StripeAccount',
   'RevenueSource',
@@ -67,7 +67,8 @@ export const IMPORT_ORDER = [
   'StripeSubscription',
   'BrandAsset',
   'CmsAsset',
-  'LeadFile'
+  'LeadFile',
+  'LeadFormResponse'
 ] as const
 
 /** Connections that hold a credential: in an export only when the person asks for credentials. */

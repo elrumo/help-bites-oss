@@ -28,8 +28,12 @@
                 <p class="truncate text-[13px] font-medium text-highlighted">{{ form.name }}</p>
                 <p class="truncate font-mono text-xs text-muted">{{ form.key }}</p>
               </div>
-              <span class="text-xs tabular-nums text-muted">{{ $t('projectTools.forms.leadCount', form.stats.leads) }}</span>
-              <span v-if="form.settings.doubleOptIn" class="text-xs tabular-nums text-dimmed">{{ $t('projectTools.forms.confirmedCount', { count: form.stats.confirmed.toLocaleString() }) }}</span>
+              <template v-if="form.kind === 'survey'">
+                <UBadge :label="$t('projectTools.forms.kinds.survey')" color="neutral" variant="outline" size="sm" />
+                <span class="text-xs tabular-nums text-muted">{{ $t('projectTools.forms.responseCount', form.stats.responses || 0) }}</span>
+              </template>
+              <span v-else class="text-xs tabular-nums text-muted">{{ $t('projectTools.forms.leadCount', form.stats.leads) }}</span>
+              <span v-if="form.kind !== 'survey' && form.settings.doubleOptIn" class="text-xs tabular-nums text-dimmed">{{ $t('projectTools.forms.confirmedCount', { count: form.stats.confirmed.toLocaleString() }) }}</span>
               <UBadge :label="form.active ? $t('projectTools.forms.live') : $t('projectTools.forms.closed')" :color="form.active ? 'success' : 'neutral'" variant="soft" size="sm" />
             </NuxtLink>
           </li>
@@ -40,7 +44,25 @@
     <UModal v-model:open="createOpen" :title="$t('projectTools.forms.newForm')" :description="$t('projectTools.forms.newFormDescription')" :ui="{ content: 'max-w-xl' }">
       <template #body>
         <form class="space-y-4" @submit.prevent="create">
-          <div class="grid gap-2 sm:grid-cols-3" role="radiogroup" :aria-label="$t('projectTools.forms.startFrom')">
+          <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" :aria-label="$t('projectTools.forms.kind')">
+            <button
+              v-for="kind in kinds"
+              :key="kind.value"
+              type="button"
+              role="radio"
+              :aria-checked="draft.kind === kind.value"
+              class="flex items-start gap-2.5 rounded-lg border p-3 text-left transition-colors"
+              :class="draft.kind === kind.value ? 'border-primary bg-primary/5' : 'border-default hover:bg-elevated/60'"
+              @click="setDraftKind(kind.value)"
+            >
+              <UIcon :name="kind.icon" class="mt-0.5 size-4 shrink-0 text-muted" />
+              <span class="flex flex-col gap-1">
+                <span class="text-[13px] font-medium text-highlighted">{{ kind.label }}</span>
+                <span class="text-xs text-muted">{{ kind.hint }}</span>
+              </span>
+            </button>
+          </div>
+          <div v-if="draft.kind === 'signup'" class="grid gap-2 sm:grid-cols-3" role="radiogroup" :aria-label="$t('projectTools.forms.startFrom')">
             <button
               v-for="preset in presets"
               :key="preset.value"
@@ -74,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { LEAD_FORM_LIMITS, leadFormKeyFrom, type LeadForm, type LeadFormPreset } from '#shared/leadForms'
+import { LEAD_FORM_LIMITS, leadFormKeyFrom, type LeadForm, type LeadFormKind, type LeadFormPreset } from '#shared/leadForms'
 
 definePageMeta({ middleware: 'agent' })
 
@@ -88,26 +110,39 @@ const error = ref('')
 const createOpen = ref(false)
 const creating = ref(false)
 const createError = ref('')
-const draft = reactive<{ name: string, key: string, preset: LeadFormPreset }>({ name: '', key: '', preset: 'email' })
+const draft = reactive<{ name: string, key: string, kind: LeadFormKind, preset: LeadFormPreset }>({ name: '', key: '', kind: 'signup', preset: 'email' })
+const kinds = computed(() => [
+  { value: 'signup' as const, icon: 'i-lucide-mail-plus', label: t('projectTools.forms.kinds.signup'), hint: t('projectTools.forms.kinds.signupHint') },
+  { value: 'survey' as const, icon: 'i-lucide-list-checks', label: t('projectTools.forms.kinds.survey'), hint: t('projectTools.forms.kinds.surveyHint') }
+])
 const presets = computed(() => [
   { value: 'email' as const, icon: 'i-lucide-mail', label: t('projectTools.forms.presets.email'), hint: t('projectTools.forms.presets.emailHint') },
   { value: 'waitlist' as const, icon: 'i-lucide-list-ordered', label: t('projectTools.forms.presets.waitlist'), hint: t('projectTools.forms.presets.waitlistHint') },
   { value: 'detailed' as const, icon: 'i-lucide-clipboard-list', label: t('projectTools.forms.presets.detailed'), hint: t('projectTools.forms.presets.detailedHint') }
 ])
 
+const defaultName = (kind: LeadFormKind) => kind === 'survey' ? t('projectTools.forms.defaultSurveyName') : forms.value.length ? '' : t('projectTools.forms.defaultName')
+
 function openCreate() {
-  draft.name = forms.value.length ? '' : t('projectTools.forms.defaultName')
+  draft.kind = 'signup'
+  draft.name = defaultName('signup')
   draft.key = ''
   draft.preset = 'email'
   createError.value = ''
   createOpen.value = true
 }
 
+/** A name still the other kind's default follows the kind. */
+function setDraftKind(kind: LeadFormKind) {
+  if (draft.name === defaultName(draft.kind)) draft.name = defaultName(kind)
+  draft.kind = kind
+}
+
 async function create() {
   creating.value = true
   createError.value = ''
   try {
-    const { form } = await api<{ form: LeadForm }>('/admin/lead-forms', { method: 'POST', body: { project: id, name: draft.name.trim(), preset: draft.preset, ...(draft.key.trim() ? { key: draft.key.trim() } : {}) } })
+    const { form } = await api<{ form: LeadForm }>('/admin/lead-forms', { method: 'POST', body: { project: id, name: draft.name.trim(), kind: draft.kind, ...(draft.kind === 'signup' ? { preset: draft.preset } : {}), ...(draft.key.trim() ? { key: draft.key.trim() } : {}) } })
     createOpen.value = false
     await navigateTo(`/projects/${id}/forms/${form.id}`)
   } catch (e: any) {

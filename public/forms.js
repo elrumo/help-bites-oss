@@ -4,7 +4,7 @@
  *
  * A waitlist, "notify me" or interest form from HelpBites, drawn in your page
  * where the script tag is (or in data-target). People who sign up become
- * contacts in your project:
+ * contacts in your project; a questionnaire keeps their answers as responses:
  *
  *   <script src="https://support.example.com/forms.js" data-project="pk_…" data-form="waitlist" defer></script>
  *
@@ -29,7 +29,7 @@
  *     window.HelpBitesForms = window.HelpBitesForms || []
  *     HelpBitesForms.push(['init', {
  *       labels: { title: 'Get early access', button: 'Count me in', successTitle: 'Thanks!' },
- *       values: { plan: 'pro' },              // answers you fill in yourself (hidden fields, by key)
+ *       values: { plan: 'pro' },              // answers you fill in yourself (hidden fields, by key; a multiselect takes a list)
  *       onSuccess: (result) => {}, onError: (message) => {}
  *     }])
  *     HelpBitesForms.push(['render', { form: 'beta', target: '#beta-form' }])   // another form
@@ -43,8 +43,8 @@
  * Restyle it from your CSS with variables on .help-bites-form
  * (--hb-form-accent, -on-accent, -bg, -text, -muted, -border, -input-bg,
  * -radius, -font, -gap, -max-width) or parts (::part(form), title,
- * description, fields, field, label, input, hint, button, footnote, success,
- * error).
+ * description, fields, field, label, input, choices, choice, hint, button,
+ * footnote, success, error).
  * Every outcome is also a `helpbites:form` event on window. The data is
  * GET /v1/forms/{pk}/{key}, and answers are posted to the same URL, if you
  * would rather draw your own.
@@ -171,6 +171,13 @@
       + '.check{flex-direction:row;align-items:flex-start;gap:10px;cursor:pointer}'
       + '.check input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--_accent)}'
       + '.check .label{font-weight:400;font-size:14px}'
+      + '.inline .group .label{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}'
+      + '.choices{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;border:0}'
+      + '.choice{position:relative;display:inline-flex;cursor:pointer}'
+      + '.choice input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}'
+      + '.choice span{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1px solid var(--_border);border-radius:999px;background:var(--_input);font-size:14px;transition:background-color .15s,border-color .15s,color .15s}'
+      + '.choice input:checked + span{border-color:var(--_accent);background:color-mix(in srgb,var(--_accent) 14%,var(--_input));color:var(--_text);font-weight:550}'
+      + '.choice input:focus-visible + span{box-shadow:0 0 0 3px color-mix(in srgb,var(--_accent) 22%,transparent)}'
       + '.button{height:44px;padding:0 20px;border:0;border-radius:calc(var(--_r) * .75);background:var(--_accent);color:var(--_on);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;transition:transform .12s ease,filter .15s,opacity .15s}'
       + '.stacked .button{width:100%;margin-top:4px}'
       + '.inline .button{flex:0 0 auto}'
@@ -233,6 +240,29 @@
 
   function fieldEl(f, id, inline, W) {
     var label = f.label || f.key
+    if (f.type === 'multiselect') {
+      // A chip per option, all under one name: each ticked one is an answer.
+      var group = el('div', 'field wide group', 'field')
+      group.setAttribute('role', 'group')
+      var title = text('span', 'label', 'label', label)
+      title.id = id
+      if (!f.required) title.appendChild(text('small', '', '', ' ' + W.optional))
+      group.setAttribute('aria-labelledby', id)
+      var chips = el('div', 'choices', 'choices')
+      ;(f.options || []).forEach(function (option, i) {
+        var chip = el('label', 'choice', 'choice')
+        var box = el('input')
+        box.type = 'checkbox'
+        box.name = f.key
+        box.value = option
+        chip.appendChild(box)
+        chip.appendChild(text('span', '', '', (f.optionLabels && f.optionLabels[i]) || option))
+        chips.appendChild(chip)
+      })
+      group.appendChild(title)
+      group.appendChild(chips)
+      return group
+    }
     if (f.type === 'checkbox') {
       var box = el('label', 'field check', 'field')
       var c = el('input', '', 'input')
@@ -332,7 +362,8 @@
     var formEl = el('form', '', 'form')
     formEl.noValidate = false
     var fields = el('div', 'fields', 'fields')
-    ;(form.fields || []).forEach(function (f, i) { fields.appendChild(fieldEl(f, 'hb-form-' + (form.key || 'f') + '-' + i, layout === 'inline', W)) })
+    // A hidden field is not drawn: its answer is one of your `values`.
+    ;(form.fields || []).forEach(function (f, i) { if (!f.hidden) fields.appendChild(fieldEl(f, 'hb-form-' + (form.key || 'f') + '-' + i, layout === 'inline', W)) })
     var hp = el('div', 'hp')
     hp.setAttribute('aria-hidden', 'true')
     var trap = el('input')
@@ -358,9 +389,11 @@
       var values = Object.assign({}, defaults.values, o.values || {})
       var files = {}
       ;(form.fields || []).forEach(function (f) {
-        var input = formEl.elements[f.key]
+        var input = f.hidden ? null : formEl.elements[f.key]
         if (!input) return
         if (f.type === 'file') { if (input.files && input.files[0]) files[f.key] = input.files[0]; return }
+        // One box comes back as itself, several as a list.
+        if (f.type === 'multiselect') { values[f.key] = [].filter.call(input.length === undefined ? [input] : input, function (c) { return c.checked }).map(function (c) { return c.value }); return }
         values[f.key] = f.type === 'checkbox' ? input.checked : input.value
       })
       values.website = trap.value
@@ -371,7 +404,11 @@
       var body
       if (multipart) {
         body = new FormData()
-        for (var k in values) if (values[k] !== undefined && values[k] !== null) body.append(k, values[k] === true ? 'true' : values[k] === false ? '' : String(values[k]))
+        for (var k in values) {
+          if (values[k] === undefined || values[k] === null) continue
+          // A list goes as the same name once per item, like a plain form's ticked boxes.
+          ;[].concat(values[k]).forEach(function (v) { body.append(k, v === true ? 'true' : v === false ? '' : String(v)) })
+        }
         for (var key in files) body.append(key, files[key], files[key].name)
       } else body = JSON.stringify(values)
       error.hidden = true

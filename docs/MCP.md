@@ -378,12 +378,15 @@ where you meet them in the panel; ask the server for the live list with `tools/l
 
 | Tool | What it does |
 |---|---|
-| `list_lead_forms` | A project's waitlist and interest forms, with their sign-up numbers. |
-| `get_lead_form` | One form: fields, words, look, settings, translations. |
-| `create_lead_form` | Add a form from a preset; it is live at once. |
-| `update_lead_form` | Change fields, words, look, settings or close the form. |
-| `delete_lead_form` | Delete a form; its leads stay contacts: asks first. |
+| `list_lead_forms` | A project's waitlists, interest forms and questionnaires, with their sign-up and response numbers. |
+| `get_lead_form` | One form: kind, fields, words, look, settings, translations. |
+| `create_lead_form` | Add a form from a preset, or a questionnaire (`kind: survey`); it is live at once. |
+| `update_lead_form` | Change the kind, fields (`multiselect`, `hidden`), words, look, settings or close the form. |
+| `delete_lead_form` | Delete a form; its leads stay contacts, a questionnaire's responses go: asks first. |
 | `translate_lead_form` | Translate a form into other languages with AI. |
+| `list_lead_form_responses` | A questionnaire's responses, newest first, a page at a time. |
+| `get_lead_form_results` | A questionnaire's answers added up: counts per option, number stats and most common values. |
+| `delete_lead_form_response` | Delete one questionnaire response for good: asks first. |
 | `list_lead_files` | Files people attached through a form, for one person or one form. |
 | `delete_lead_file` | Delete one of those files for good: asks first. |
 

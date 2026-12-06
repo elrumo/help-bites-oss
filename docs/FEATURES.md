@@ -628,11 +628,17 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
   they sent through forms, email history and changelog subscriptions, including
   ones made by address alone.
 
-**Lead forms** [FORMS.md](FORMS.md)
+**Lead forms and questionnaires** [FORMS.md](FORMS.md)
 
 - **Waitlists and interest forms.** As many forms per project as you need, from a
   single email box on one row to up to 12 fields (name, text, number, website,
-  phone, a choice, a checkbox, a file). Each answer is saved on the contact. Web and native.
+  phone, a choice, multiple choice, a checkbox, a file, hidden answers your site
+  or app sends). Each answer is saved on the contact. Web and native.
+- **Questionnaires.** A form that collects answers without signing anyone up: each
+  answered form is kept as a response (no contact, no address or IP), one per
+  `clientId` so an app's retry counts once. The panel adds them up (a bar per
+  option, a number's spread), lists them newest first and exports them as CSV;
+  the API and MCP read the same. Web and native.
 - **File uploads.** Up to three file fields per form (pictures, documents or
   either, up to 20 MB), checked by their contents and kept privately: the team
   downloads them from the contact or the form. Erasing a person deletes them.
@@ -996,7 +1002,8 @@ it is not part of this repository; a self-hosted server's `/` goes straight to t
   do not yet, and the send API does not read a contact's language (pass `locale`).
   [LANGUAGES.md](LANGUAGES.md)
 - **Lead forms.** No CAPTCHA (a honeypot and rate limits only) and no A/B tests
-  yet. Answers are saved on the contact, not kept as separate submissions, and a
+  yet. A sign-up form's answers are saved on the contact, not kept as separate
+  submissions (a questionnaire keeps each response, without a contact), and a
   form never overwrites an answer a contact already has. Files are not scanned for
   malware (only their type and size are checked). [FORMS.md](FORMS.md)
 - **Revenue sources.** RevenueCat's history starts when its webhook does (it cannot

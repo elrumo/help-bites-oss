@@ -13,5 +13,5 @@ export default defineEventHandler(async (event) => {
   const ctx = await requireMember(event, { can: 'content' })
   const { project, row } = await scopedLeadForm(ctx, event)
   await translateLeadForm(ctx, row, (await readBody(event).catch(() => ({}))) || {})
-  return { form: serializeLeadForm(project, row, await leadFormStats(project, row.id || '')) }
+  return { form: serializeLeadForm(project, row, await leadFormStats(project, row)) }
 })

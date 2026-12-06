@@ -7,7 +7,7 @@ import { DEFAULT_HUB_CONFIG } from '#shared/hub'
 import { DEFAULT_WIDGET_CONFIG } from '#shared/widget'
 import { projectLook } from '#shared/projectLook'
 import { DEFAULT_PROJECT_STYLE, resolveStyle, styleLayers, validateProjectStyle } from '#shared/projectStyle'
-import { presetForm } from '#shared/leadForms'
+import { presetForm, surveyForm, tallyLeadResponses, type LeadFormResponse } from '#shared/leadForms'
 import { DEFAULT_PRICING_CHECKOUT, DEFAULT_PRICING_EXPERIMENT, DEFAULT_PRICING_OPTIONS, DEFAULT_PRICING_STYLE, addFunnel, buildPublicPricing, emptyFunnel, pricingTexts, starterPricing, type PricingFunnel, type PricingSnapshot } from '#shared/pricing'
 import { ALL_LEADS_SEGMENT, leadFormSegmentFilter } from '#shared/segments'
 import { DEFAULT_CHANGELOG_CONFIG, validateChangelogConfig, type ChangelogEntry, type ChangelogRelease } from '#shared/changelog'
@@ -119,7 +119,14 @@ const secrets: Record<string, string> = {}
 
 const endUsers: EndUser[] = []
 // One lead form with its two segments, as a project that made a waitlist has them.
-const demoLeadForm = { ...presetForm('waitlist'), id: 'lf_demo1', projectId: 'acme', key: 'waitlist', name: 'Launch waitlist', active: true, settings: { doubleOptIn: true, confirmTemplate: '', welcomeTemplate: '', sequence: '', tags: ['waitlist'], redirectUrl: '' }, segment: 'seg_demo_leads', path: '/v1/forms/pk_demo/waitlist', pagePath: '/f/pk_demo/waitlist', createdAt: ago(60 * 24 * 40), updatedAt: ago(60 * 24 * 2) }
+const demoLeadForm = { ...presetForm('waitlist'), id: 'lf_demo1', projectId: 'acme', key: 'waitlist', name: 'Launch waitlist', kind: 'signup' as const, active: true, settings: { doubleOptIn: true, confirmTemplate: '', welcomeTemplate: '', sequence: '', tags: ['waitlist'], redirectUrl: '' }, segment: 'seg_demo_leads', path: '/v1/forms/pk_demo/waitlist', pagePath: '/f/pk_demo/waitlist', createdAt: ago(60 * 24 * 40), updatedAt: ago(60 * 24 * 2) }
+// And a questionnaire with a few answers, so its Responses area has something to add up.
+const demoSurvey = { ...surveyForm(), id: 'lf_demo2', projectId: 'acme', key: 'beta-survey', name: 'Beta survey', kind: 'survey' as const, active: true, settings: { ...demoLeadForm.settings, tags: [] }, segment: '', path: '/v1/forms/pk_demo/beta-survey', pagePath: '/f/pk_demo/beta-survey', createdAt: ago(60 * 24 * 10), updatedAt: ago(60 * 24 * 3) }
+const demoResponses: LeadFormResponse[] = [
+  { id: 'lr_demo1', formId: 'lf_demo2', answers: { likes: ['Speed', 'Design'], missing: 'Offline mode' }, locale: 'en', createdAt: ago(60 * 5) },
+  { id: 'lr_demo2', formId: 'lf_demo2', answers: { likes: ['Speed'] }, locale: 'es', createdAt: ago(60 * 26) },
+  { id: 'lr_demo3', formId: 'lf_demo2', answers: { likes: ['Design', 'Price'], missing: 'An Android app' }, locale: 'en', createdAt: ago(60 * 50) }
+]
 const segments: { id: string, projectId: string, name: string, filter: unknown, auto: boolean, createdAt: string, updatedAt: string }[] = [
   { id: 'seg_demo_leads', projectId: 'acme', name: 'Leads · Launch waitlist', filter: leadFormSegmentFilter('lf_demo1'), auto: true, createdAt: ago(60 * 24 * 40), updatedAt: ago(60 * 24 * 40) },
   { id: 'seg_demo_all_leads', projectId: 'acme', name: 'All leads', filter: ALL_LEADS_SEGMENT, auto: true, createdAt: ago(60 * 24 * 40), updatedAt: ago(60 * 24 * 40) }
@@ -179,8 +186,9 @@ function demoPricingStats(days: number) {
 
 function demoLeadFormWithStats() {
   const leads = endUsers.map(asContact).filter(c => c.leadForms.includes(demoLeadForm.id))
-  return { ...demoLeadForm, stats: { leads: leads.length, confirmed: leads.filter(c => c.subscription === 'subscribed').length } }
+  return { ...demoLeadForm, stats: { leads: leads.length, confirmed: leads.filter(c => c.subscription === 'subscribed').length, responses: 0 } }
 }
+const demoLeadForms = () => [demoLeadFormWithStats(), { ...demoSurvey, stats: { leads: 0, confirmed: 0, responses: demoResponses.length } }]
 
 const conversations: Conversation[] = []
 const messages: Message[] = []
@@ -1078,8 +1086,17 @@ const routes: [string, RegExp, (req: Req) => unknown][] = [
     return { count: rows.length, sample: rows.slice(0, 10) }
   }],
 
-  ['GET', /^\/admin\/lead-forms$/, ({ query }) => ({ forms: query.project === 'acme' ? [demoLeadFormWithStats()] : [] })],
-  ['GET', /^\/admin\/lead-forms\/([^/]+)$/, ({ params }) => ({ form: find([demoLeadFormWithStats()], params[0], 'Form') })],
+  ['GET', /^\/admin\/lead-forms$/, ({ query }) => ({ forms: query.project === 'acme' ? demoLeadForms() : [] })],
+  ['GET', /^\/admin\/lead-forms\/([^/]+)$/, ({ params }) => ({ form: find(demoLeadForms(), params[0], 'Form') })],
+  ['GET', /^\/admin\/lead-forms\/([^/]+)\/responses$/, ({ params, query }) => {
+    find([demoSurvey], params[0], 'Form')
+    const from = Number(query.offset) || 0
+    return { responses: demoResponses.slice(from, from + (Number(query.limit) || 50)), total: demoResponses.length }
+  }],
+  ['GET', /^\/admin\/lead-forms\/([^/]+)\/results$/, ({ params }) => {
+    find([demoSurvey], params[0], 'Form')
+    return tallyLeadResponses(demoSurvey.fields, demoResponses.map(r => r.answers))
+  }],
 
   ['GET', /^\/admin\/pricing-tables$/, ({ query }) => ({ tables: query.project === 'acme' ? [demoPricingTable()] : [], stripe: { connected: false, error: '' } })],
   ['GET', /^\/admin\/pricing-tables\/([^/]+)$/, ({ params }) => ({ table: find([demoPricingTable()], params[0], 'Pricing table') })],

@@ -57,6 +57,8 @@ h1 { font-size: 20px; line-height: 1.3; margin: 0 0 8px; }
 p { margin: 0 0 16px; color: var(--muted); }
 form { margin: 0; }
 fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; margin: 0 0 16px; }
+fieldset.choices legend { padding: 0 4px; font-size: 13px; font-weight: 500; }
+fieldset.choices legend small { color: var(--muted); }
 label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; cursor: pointer; }
 label + label { border-top: 1px solid var(--line); }
 label small { display: block; color: var(--muted); font-size: 13px; }

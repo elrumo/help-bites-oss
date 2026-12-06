@@ -25,6 +25,11 @@
             <UFormField :label="$t('projectTools.forms.key')" :help="$t('projectTools.forms.keyHint')" :error="keyValid ? undefined : $t('projectTools.forms.keyInvalid')">
               <UInput v-model="form.key" class="w-full font-mono" />
             </UFormField>
+            <UFormField :label="$t('projectTools.forms.kind')" :help="$t(`projectTools.forms.kinds.${form.kind}Hint`)" class="sm:col-span-2">
+              <div class="inline-flex rounded-lg bg-elevated p-0.5" role="radiogroup" :aria-label="$t('projectTools.forms.kind')">
+                <button v-for="kind in LEAD_FORM_KINDS" :key="kind" type="button" role="radio" :aria-checked="form.kind === kind" class="h-7 rounded-md px-2.5 text-xs font-medium transition-colors" :class="form.kind === kind ? 'bg-default text-highlighted shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-muted hover:text-default'" @click="setKind(kind)">{{ $t(`projectTools.forms.kinds.${kind}`) }}</button>
+              </div>
+            </UFormField>
             <USwitch v-model="form.active" :label="$t('projectTools.forms.active')" :description="$t('projectTools.forms.activeHint')" class="sm:col-span-2" />
           </section>
 
@@ -41,11 +46,11 @@
             <div v-for="(field, i) in form.fields" :key="field.id" class="rounded-xl border border-default p-4">
               <div class="flex items-center gap-1">
                 <UIcon :name="FIELD_ICONS[field.type]" class="size-4 text-muted" />
-                <span class="mr-auto ml-1.5 text-xs font-medium text-muted">{{ $t(`projectTools.forms.types.${field.type}`) }}<span v-if="field.type !== 'email' && field.type !== 'name'" class="font-mono"> · {{ field.key }}</span></span>
+                <span class="mr-auto ml-1.5 text-xs font-medium text-muted">{{ $t(`projectTools.forms.types.${field.type}`) }}<span v-if="field.type !== 'email' && field.type !== 'name'" class="font-mono"> · {{ field.key }}</span><UBadge v-if="field.hidden" :label="$t('projectTools.forms.hidden')" color="neutral" variant="soft" size="sm" class="ml-1.5" /></span>
                 <template v-if="!lang">
                   <UButton icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" square :disabled="i === 0" :aria-label="$t('projectTools.forms.moveUp')" @click="move(i, -1)" />
                   <UButton icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" square :disabled="i === form.fields.length - 1" :aria-label="$t('projectTools.forms.moveDown')" @click="move(i, 1)" />
-                  <UButton icon="i-lucide-trash-2" size="xs" color="neutral" variant="ghost" square :disabled="field.type === 'email'" :aria-label="$t('projectTools.forms.removeField')" @click="form.fields.splice(i, 1)" />
+                  <UButton icon="i-lucide-trash-2" size="xs" color="neutral" variant="ghost" square :disabled="field.type === 'email' && form.kind === 'signup'" :aria-label="$t('projectTools.forms.removeField')" @click="form.fields.splice(i, 1)" />
                 </template>
               </div>
               <div v-if="lang" class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -55,7 +60,7 @@
                 <UFormField v-if="hasPlaceholder(field)" :label="$t('projectTools.forms.placeholder')">
                   <UInput :model-value="fieldWord(field.id, 'placeholder')" :placeholder="field.placeholder" :disabled="!field.placeholder" :maxlength="LEAD_FORM_LIMITS.placeholder" class="w-full" @update:model-value="setFieldWord(field.id, 'placeholder', $event)" />
                 </UFormField>
-                <UFormField v-if="field.type === 'select'" :label="$t('projectTools.forms.options')" :hint="$t('projectTools.forms.optionsTranslateHint')" class="sm:col-span-2">
+                <UFormField v-if="hasOptions(field)" :label="$t('projectTools.forms.options')" :hint="$t('projectTools.forms.optionsTranslateHint')" class="sm:col-span-2">
                   <div class="grid gap-2 sm:grid-cols-2">
                     <UInput v-for="(option, n) in field.options" :key="n" :model-value="optionWord(field.id, n)" :placeholder="option" :maxlength="LEAD_FORM_LIMITS.option" size="sm" class="w-full" @update:model-value="setOptionWord(field, n, $event)" />
                   </div>
@@ -68,10 +73,10 @@
                 <UFormField v-if="hasPlaceholder(field)" :label="$t('projectTools.forms.placeholder')">
                   <UInput v-model="field.placeholder" :maxlength="LEAD_FORM_LIMITS.placeholder" class="w-full" />
                 </UFormField>
-                <UFormField v-if="field.type !== 'email' && field.type !== 'name'" :label="$t('projectTools.forms.fieldKey')" :help="field.type === 'file' ? $t('projectTools.forms.fileKeyHint') : $t('projectTools.forms.fieldKeyHint')" :error="ATTRIBUTE_KEY_RE.test(field.key) ? undefined : $t('projectTools.forms.fieldKeyInvalid')">
+                <UFormField v-if="field.type !== 'email' && field.type !== 'name'" :label="$t('projectTools.forms.fieldKey')" :help="field.type === 'file' ? $t('projectTools.forms.fileKeyHint') : form.kind === 'survey' ? $t('projectTools.forms.fieldKeyHintSurvey') : $t('projectTools.forms.fieldKeyHint')" :error="ATTRIBUTE_KEY_RE.test(field.key) ? undefined : $t('projectTools.forms.fieldKeyInvalid')">
                   <UInput v-model="field.key" class="w-full font-mono" @update:model-value="keyEdited.add(field.id)" />
                 </UFormField>
-                <UFormField v-if="field.type === 'select'" :label="$t('projectTools.forms.options')" :hint="$t('projectTools.forms.optionsHint')" class="sm:col-span-2">
+                <UFormField v-if="hasOptions(field)" :label="$t('projectTools.forms.options')" :hint="$t('projectTools.forms.optionsHint')" class="sm:col-span-2">
                   <UInputTags v-model="field.options" :max="LEAD_FORM_LIMITS.options" :placeholder="$t('projectTools.forms.addOption')" class="w-full" />
                 </UFormField>
                 <template v-if="field.type === 'file'">
@@ -83,7 +88,10 @@
                   </UFormField>
                 </template>
               </div>
-              <USwitch v-if="field.type !== 'email' && !lang" v-model="field.required" :label="field.type === 'checkbox' ? $t('projectTools.forms.mustTick') : $t('projectTools.forms.required')" size="sm" class="mt-3" />
+              <div v-if="!lang && (field.type !== 'email' || form.kind === 'survey')" class="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+                <USwitch v-model="field.required" :disabled="field.hidden" :label="field.type === 'checkbox' ? $t('projectTools.forms.mustTick') : $t('projectTools.forms.required')" size="sm" />
+                <USwitch v-if="field.type !== 'file'" :model-value="field.hidden" :label="$t('projectTools.forms.hidden')" :description="$t('projectTools.forms.hiddenHint')" size="sm" @update:model-value="setHidden(field, $event)" />
+              </div>
             </div>
             <UDropdownMenu v-if="!lang" :items="addItems">
               <UButton icon="i-lucide-plus" :label="$t('projectTools.forms.addField')" color="neutral" variant="soft" size="sm" :disabled="form.fields.length >= LEAD_FORM_LIMITS.fields" />
@@ -116,7 +124,7 @@
             <UFormField :label="$t('projectTools.forms.content.successMessage')">
               <UInput v-model="form.content.successMessage" :maxlength="LEAD_FORM_LIMITS.message" class="w-full" />
             </UFormField>
-            <UFormField v-if="form.settings.doubleOptIn" :label="$t('projectTools.forms.content.confirmMessage')" :hint="$t('projectTools.forms.content.confirmMessageHint')">
+            <UFormField v-if="form.kind === 'signup' && form.settings.doubleOptIn" :label="$t('projectTools.forms.content.confirmMessage')" :hint="$t('projectTools.forms.content.confirmMessageHint')">
               <UInput v-model="form.content.confirmMessage" :maxlength="LEAD_FORM_LIMITS.message" class="w-full" />
             </UFormField>
             <UFormField :label="$t('projectTools.forms.content.footnote')" :hint="$t('projectTools.shared.optional')">
@@ -152,7 +160,7 @@
             </div>
           </section>
 
-          <section class="space-y-4 rounded-xl border border-default p-4">
+          <section v-if="form.kind === 'signup'" class="space-y-4 rounded-xl border border-default p-4">
             <div>
               <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.after') }}</h3>
               <p class="mt-1 text-xs text-muted">{{ $t('projectTools.forms.afterHint') }}</p>
@@ -198,7 +206,8 @@
             </div>
           </section>
 
-          <section class="space-y-3 rounded-xl border border-default p-4">
+          <LeadFormResponses v-if="saved.kind === 'survey'" :form-id="formId" :form-key="saved.key" :fields="savedFields" />
+          <section v-else class="space-y-3 rounded-xl border border-default p-4">
             <div class="flex flex-wrap items-center gap-2">
               <h3 class="mr-auto text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.leads') }}</h3>
               <span class="text-xs tabular-nums text-muted">{{ $t('projectTools.forms.leadCount', stats.leads) }} · {{ $t('projectTools.forms.confirmedCount', { count: stats.confirmed.toLocaleString() }) }}</span>
@@ -244,27 +253,29 @@
 /**
  * One lead form: its fields, its words and look (with a live preview drawn by
  * the same forms.js sites load), what happens after someone signs up, how to
- * put it on a site or in an app, and the people it brought in.
+ * put it on a site or in an app, and the people it brought in. A
+ * questionnaire shows its responses instead, added up.
  */
 import { ATTRIBUTE_KEY_RE, type Contact } from '#shared/contacts'
 import { ownLayer, resolveStyle, styleFrom } from '#shared/projectStyle'
 import type { Sequence } from '#shared/marketing'
 import {
-  DEFAULT_LEAD_STYLE, LEAD_FIELD_LABELS, LEAD_FIELD_TYPES, LEAD_FILE_EXTENSIONS, LEAD_FILE_KINDS, LEAD_FORM_FONTS, LEAD_FORM_KEY, LEAD_FORM_LIMITS, fieldKeyFrom, leadFormTexts, leadTranslationTexts, localizeLeadForm, newFieldId,
-  type LeadFieldText, type LeadFieldType, type LeadForm, type LeadFormContent, type LeadFormField, type LeadFormTranslation
+  DEFAULT_LEAD_STYLE, LEAD_FIELD_LABELS, LEAD_FIELD_TYPES, LEAD_FILE_EXTENSIONS, LEAD_FILE_KINDS, LEAD_FORM_FONTS, LEAD_FORM_KEY, LEAD_FORM_KINDS, LEAD_FORM_LIMITS, fieldKeyFrom, hasOptions, leadFormTexts, leadTranslationTexts,
+  localizeLeadForm, newFieldId, type LeadFieldText, type LeadFieldType, type LeadForm, type LeadFormContent, type LeadFormField, type LeadFormKind, type LeadFormTranslation
 } from '#shared/leadForms'
 import type { EmailTemplate } from '~~/server/utils/emails'
 import LeadFileList from '~/components/contacts/LeadFileList.vue'
+import LeadFormResponses from '~/components/contacts/LeadFormResponses.vue'
 import { SUBSCRIPTION_STATUS } from '~/utils/contactStatus'
 import { logTime } from '~/utils/emailStatus'
 
 definePageMeta({ middleware: 'agent' })
 
-type Editable = Pick<LeadForm, 'name' | 'key' | 'active' | 'fields' | 'content' | 'style' | 'settings' | 'locale' | 'translations'>
+type Editable = Pick<LeadForm, 'name' | 'key' | 'kind' | 'active' | 'fields' | 'content' | 'style' | 'settings' | 'locale' | 'translations'>
 
 const FIELD_ICONS: Record<LeadFieldType, string> = {
   email: 'i-lucide-at-sign', name: 'i-lucide-user', text: 'i-lucide-type', textarea: 'i-lucide-align-left', number: 'i-lucide-hash',
-  url: 'i-lucide-link', phone: 'i-lucide-phone', select: 'i-lucide-list', checkbox: 'i-lucide-square-check', file: 'i-lucide-paperclip'
+  url: 'i-lucide-link', phone: 'i-lucide-phone', select: 'i-lucide-list', multiselect: 'i-lucide-list-checks', checkbox: 'i-lucide-square-check', file: 'i-lucide-paperclip'
 }
 
 const { api, projects, loadProjects } = useAgent()
@@ -277,7 +288,7 @@ const formId = String(route.params.formId)
 const project = computed(() => projects.value.find(p => p.id === id) || null)
 
 const saved = ref<LeadForm | null>(null)
-const form = ref<Editable>({ name: '', key: '', active: true, fields: [], content: { title: '', description: '', buttonLabel: '', successTitle: '', successMessage: '', confirmMessage: '', footnote: '' }, style: { accent: '', background: '', text: '', radius: 12, font: 'system', layout: 'stacked' }, settings: { doubleOptIn: true, confirmTemplate: '', welcomeTemplate: '', sequence: '', tags: [], redirectUrl: '' }, locale: 'en', translations: {} })
+const form = ref<Editable>({ name: '', key: '', kind: 'signup', active: true, fields: [], content: { title: '', description: '', buttonLabel: '', successTitle: '', successMessage: '', confirmMessage: '', footnote: '' }, style: { accent: '', background: '', text: '', radius: 12, font: 'system', layout: 'stacked' }, settings: { doubleOptIn: true, confirmTemplate: '', welcomeTemplate: '', sequence: '', tags: [], redirectUrl: '' }, locale: 'en', translations: {} })
 const snapshotText = ref('')
 const loading = ref(true)
 const error = ref('')
@@ -288,7 +299,7 @@ const leads = ref<Contact[]>([])
 // Fields whose key the operator typed: those no longer follow the label.
 const keyEdited = reactive(new Set<string>())
 
-const editable = (f: LeadForm): Editable => JSON.parse(JSON.stringify({ name: f.name, key: f.key, active: f.active, fields: f.fields, content: f.content, style: f.style, settings: f.settings, locale: f.locale || 'en', translations: f.translations || {} }))
+const editable = (f: LeadForm): Editable => JSON.parse(JSON.stringify({ name: f.name, key: f.key, kind: f.kind || 'signup', active: f.active, fields: f.fields, content: f.content, style: f.style, settings: f.settings, locale: f.locale || 'en', translations: f.translations || {} }))
 const snapshot = (f: Editable) => JSON.stringify(f)
 const dirty = computed(() => !!saved.value && snapshot(form.value) !== snapshotText.value)
 const keyValid = computed(() => LEAD_FORM_KEY.test(form.value.key.trim()))
@@ -345,7 +356,7 @@ async function remove() {
   }
 }
 
-const stats = computed(() => saved.value?.stats || { leads: 0, confirmed: 0 })
+const stats = computed(() => saved.value?.stats || { leads: 0, confirmed: 0, responses: 0 })
 const segmentId = computed(() => saved.value?.segment || '')
 const savedFields = computed(() => saved.value?.fields || [])
 const pageUrl = computed(() => `${appUrl.value}${saved.value?.pagePath || ''}`)
@@ -378,18 +389,45 @@ function uniqueKey(base: string, except = '') {
 
 function addField(type: LeadFieldType) {
   const label = LEAD_FIELD_LABELS[type]
-  form.value.fields.push({
-    id: newFieldId(), key: type === 'name' ? 'name' : uniqueKey(fieldKeyFrom(label)), type, label, placeholder: '', required: false,
-    options: type === 'select' ? [t('projectTools.forms.optionA'), t('projectTools.forms.optionB')] : [], accept: type === 'file' ? 'any' : '', maxMB: type === 'file' ? 10 : 0
-  })
+  const field: LeadFormField = {
+    id: newFieldId(), key: type === 'name' || type === 'email' ? type : uniqueKey(fieldKeyFrom(label)), type, label, placeholder: '', required: false,
+    options: hasOptions({ type }) ? [t('projectTools.forms.optionA'), t('projectTools.forms.optionB')] : [], accept: type === 'file' ? 'any' : '', maxMB: type === 'file' ? 10 : 0, hidden: false
+  }
+  // An email goes first, where a signup form has it.
+  if (type === 'email') form.value.fields.unshift(field)
+  else form.value.fields.push(field)
+}
+
+/** A hidden field is answered by the site or the app, so nobody has to fill it in. */
+function setHidden(field: LeadFormField, hidden: boolean) {
+  field.hidden = hidden
+  if (hidden) field.required = false
+}
+
+/**
+ * A questionnaire has no name or file field, and its email is optional; a
+ * signup form always asks for an email. The working copy follows at once, so
+ * the preview shows what saving keeps.
+ */
+function setKind(kind: LeadFormKind) {
+  const f = form.value
+  if (f.kind === kind) return
+  f.kind = kind
+  if (kind === 'survey') f.fields = f.fields.filter(field => field.type !== 'name' && field.type !== 'file')
+  else if (!f.fields.some(field => field.type === 'email')) addField('email')
+  if (kind === 'signup') for (const field of f.fields) if (field.type === 'email') Object.assign(field, { required: true, hidden: false })
 }
 
 const fileCount = computed(() => form.value.fields.filter(f => f.type === 'file').length)
-const addItems = computed(() => [LEAD_FIELD_TYPES.filter(type => type !== 'email' && (type !== 'name' || !form.value.fields.some(f => f.type === 'name'))).map(type => ({
+// A questionnaire may add one email (an answer like any other), never a name or a file.
+const addable = (type: LeadFieldType) => form.value.kind === 'survey'
+  ? type !== 'name' && type !== 'file' && (type !== 'email' || !form.value.fields.some(f => f.type === 'email'))
+  : type !== 'email' && (type !== 'name' || !form.value.fields.some(f => f.type === 'name'))
+const addItems = computed(() => [LEAD_FIELD_TYPES.filter(addable).map(type => ({
   label: t(`projectTools.forms.types.${type}`), icon: FIELD_ICONS[type], disabled: type === 'file' && fileCount.value >= LEAD_FORM_LIMITS.files, onSelect: () => addField(type)
 }))])
 const acceptItems = computed(() => LEAD_FILE_KINDS.map(value => ({ value, label: t(`projectTools.forms.accepts.${value}`) })))
-const hasPlaceholder = (f: LeadFormField) => f.type !== 'checkbox' && f.type !== 'select' && f.type !== 'file'
+const hasPlaceholder = (f: LeadFormField) => f.type !== 'checkbox' && !hasOptions(f) && f.type !== 'file'
 
 // ---- languages ----
 const lang = ref('')
@@ -399,7 +437,7 @@ const CONTENT_LIMIT: Record<keyof LeadFormContent, number> = {
   successMessage: LEAD_FORM_LIMITS.message, confirmMessage: LEAD_FORM_LIMITS.message, footnote: LEAD_FORM_LIMITS.message
 }
 // Only words the original has can be translated; the confirm message only matters with double opt-in.
-const shownContentKeys = computed(() => (Object.keys(CONTENT_LIMIT) as (keyof LeadFormContent)[]).filter(key => form.value.content[key] && (key !== 'confirmMessage' || form.value.settings.doubleOptIn)))
+const shownContentKeys = computed(() => (Object.keys(CONTENT_LIMIT) as (keyof LeadFormContent)[]).filter(key => form.value.content[key] && (key !== 'confirmMessage' || (form.value.kind === 'signup' && form.value.settings.doubleOptIn))))
 const languages = computed(() => {
   const total = Object.keys(leadFormTexts(form.value.content, form.value.fields)).length
   return Object.entries(form.value.translations).map(([locale, tr]) => ({ locale, filled: Math.min(total, Object.keys(leadTranslationTexts(tr)).length), total }))
@@ -486,6 +524,9 @@ const snippet = computed(() => {
     const inputs = form.value.fields.map((f) => {
       const req = f.required ? ' required' : ''
       const ph = f.placeholder || f.label
+      if (f.hidden) return `  <input type="hidden" name="${f.key}" value="">`
+      // One box per option under the same name: each ticked one is sent.
+      if (f.type === 'multiselect') return `  <fieldset>\n    <legend>${escape(f.label)}</legend>\n${f.options.map(o => `    <label><input type="checkbox" name="${f.key}" value="${escape(o)}"> ${escape(o)}</label>`).join('\n')}\n  </fieldset>`
       if (f.type === 'file') return `  <input type="file" name="${f.key}" accept="${LEAD_FILE_EXTENSIONS[f.accept || 'any'].map(ext => `.${ext}`).join(',')}"${req}>`
       if (f.type === 'checkbox') return `  <label><input type="checkbox" name="${f.key}"${req}> ${escape(f.label)}</label>`
       if (f.type === 'textarea') return `  <textarea name="${f.key}" placeholder="${escape(ph)}"${req}></textarea>`
@@ -499,10 +540,12 @@ const snippet = computed(() => {
   if (installTab.value === 'swift') return `// Add HelpBitesLeadForm.swift from the guide, then:\nHelpBitesLeadForm(host: URL(string: "${appUrl.value}")!, projectKey: "${pk}", form: "${key}")`
   if (installTab.value === 'api') {
     const sample: Record<string, unknown> = {}
-    for (const f of form.value.fields) if (f.type !== 'file') sample[f.key] = f.type === 'email' ? 'ada@example.com' : f.type === 'name' ? 'Ada Lovelace' : f.type === 'checkbox' ? true : f.type === 'number' ? 3 : f.type === 'select' ? (f.options[0] || '') : f.type === 'url' ? 'https://example.com' : '…'
+    for (const f of form.value.fields) if (f.type !== 'file') sample[f.key] = f.type === 'email' ? 'ada@example.com' : f.type === 'name' ? 'Ada Lovelace' : f.type === 'checkbox' ? true : f.type === 'number' ? 3 : f.type === 'select' ? (f.options[0] || '') : f.type === 'multiselect' ? f.options.slice(0, 2) : f.type === 'url' ? 'https://example.com' : '…'
+    // A questionnaire keeps one response per clientId: send the same one when you retry.
+    if (form.value.kind === 'survey') sample.clientId = 'a-uuid-of-yours'
     // A file goes as multipart: one -F per answer, the file with @.
     if (form.value.fields.some(f => f.type === 'file')) {
-      const parts = [...Object.entries(sample).map(([k, v]) => `-F '${k}=${v}'`), ...form.value.fields.filter(f => f.type === 'file').map(f => `-F '${f.key}=@${f.accept === 'images' ? 'photo.png' : 'file.pdf'}'`)]
+      const parts = [...Object.entries(sample).flatMap(([k, v]) => [v].flat().map(item => `-F '${k}=${item}'`)), ...form.value.fields.filter(f => f.type === 'file').map(f => `-F '${f.key}=@${f.accept === 'images' ? 'photo.png' : 'file.pdf'}'`)]
       return `curl -s ${post} \\\n  ${parts.join(' \\\n  ')}`
     }
     return `curl -s ${post} \\\n  -H 'content-type: application/json' \\\n  -d '${JSON.stringify(sample)}'`
@@ -544,7 +587,7 @@ function drawPreview() {
     target: previewEl.value,
     theme: previewTheme.value,
     state: previewState.value,
-    form: { key: f.key, name: f.name, locale: lang.value || f.locale, ...words, style: { ...f.style, accent: f.style.accent || previewLook.value?.light.accent || projectAccent.value }, look: previewLook.value, doubleOptIn: f.settings.doubleOptIn, project: { name: project.value?.name || '', logoUrl: '' } }
+    form: { key: f.key, name: f.name, kind: f.kind, locale: lang.value || f.locale, ...words, style: { ...f.style, accent: f.style.accent || previewLook.value?.light.accent || projectAccent.value }, look: previewLook.value, doubleOptIn: f.kind === 'signup' && f.settings.doubleOptIn, project: { name: project.value?.name || '', logoUrl: '' } }
   }])
 }
 

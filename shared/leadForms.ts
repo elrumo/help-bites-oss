@@ -10,15 +10,20 @@ import { safeHttpUrl } from './support'
 // sequence, tags. Apps read it from GET /v1/forms/{pk}/{key} and post to the
 // same URL (docs/FORMS.md). A form is written in one language and can carry a
 // translation per language of its words; uploads are files kept privately for
-// the operator. Shared by the server, the panel and the embed's contract; the
-// native app ports the limits by hand (tests/leadFormsNativeParity.test.ts).
+// the operator. A form of kind `survey` is a questionnaire instead: nobody
+// becomes a contact, each answered form is kept as a response (no address,
+// no IP) and the panel adds them up. Shared by the server, the panel and the
+// embed's contract; the native app ports the limits by hand
+// (tests/leadFormsNativeParity.test.ts).
 
-export const LEAD_FORM_LIMITS = { forms: 50, fields: 12, options: 20, name: 80, label: 80, placeholder: 80, option: 60, title: 120, description: 400, button: 40, message: 300, tags: 10, text: 200, textarea: 500, radius: 32, files: 3, fileMB: 20 } as const
+export const LEAD_FORM_LIMITS = { forms: 50, fields: 12, options: 20, name: 80, label: 80, placeholder: 80, option: 60, title: 120, description: 400, button: 40, message: 300, tags: 10, text: 200, textarea: 500, radius: 32, files: 3, fileMB: 20, responses: 20000 } as const
+/** What a form is for: sign-ups that become contacts, or a questionnaire whose answers are kept as responses. */
+export const LEAD_FORM_KINDS = ['signup', 'survey'] as const
 /** Languages a form can be translated into, besides the one it is written in. */
 export const LEAD_FORM_MAX_LOCALES = 20
 /** A form's key, the name a site asks for it by: lowercase letters, digits and dashes. */
 export const LEAD_FORM_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/
-export const LEAD_FIELD_TYPES = ['email', 'name', 'text', 'textarea', 'number', 'url', 'phone', 'select', 'checkbox', 'file'] as const
+export const LEAD_FIELD_TYPES = ['email', 'name', 'text', 'textarea', 'number', 'url', 'phone', 'select', 'multiselect', 'checkbox', 'file'] as const
 /** What a file field takes: pictures, documents (PDF, Office, OpenDocument, text), or either plus ZIP archives. */
 export const LEAD_FILE_KINDS = ['images', 'documents', 'any'] as const
 export const LEAD_FORM_FONTS = ['system', 'rounded', 'serif', 'mono'] as const
@@ -26,6 +31,7 @@ export const LEAD_FORM_LAYOUTS = ['stacked', 'inline'] as const
 /** Keys a field may not take: the contact's own fields and what the endpoint reads itself. */
 export const RESERVED_FIELD_KEYS = ['email', 'name', 'website', 'pk', 'form', 'project', 'externalId', 'tags', 'subscription'] as const
 
+export type LeadFormKind = (typeof LEAD_FORM_KINDS)[number]
 export type LeadFieldType = (typeof LEAD_FIELD_TYPES)[number]
 export type LeadFileKind = (typeof LEAD_FILE_KINDS)[number]
 export type LeadFormFont = (typeof LEAD_FORM_FONTS)[number]
@@ -39,11 +45,13 @@ export type LeadFormField = {
   label: string
   placeholder: string
   required: boolean
-  /** `select` only. */
+  /** `select` and `multiselect`. */
   options: string[]
   /** `file` only ('' otherwise): which files it takes, and how large one may be. */
   accept: LeadFileKind | ''
   maxMB: number
+  /** Not drawn by the embed, the hosted page or the Swift snippet: the site or the app sends its answer (the embed's `values`, the API). Never required. */
+  hidden: boolean
 }
 
 export type LeadFormContent = {
@@ -91,6 +99,8 @@ export type LeadForm = {
   projectId: string
   key: string
   name: string
+  /** `signup`: everyone becomes a contact. `survey`: a questionnaire; its answers are kept as responses and the signup settings are ignored. */
+  kind: LeadFormKind
   /** Off: the public URL answers 404 and nobody can sign up. */
   active: boolean
   fields: LeadFormField[]
@@ -102,8 +112,8 @@ export type LeadForm = {
   translations: LeadFormTranslations
   /** The segment made for this form's leads (its id), '' if it was deleted. */
   segment: string
-  /** People who came through this form, and how many of them are on the list (subscribed). */
-  stats: { leads: number, confirmed: number }
+  /** People who came through this form, how many of them are on the list (subscribed), and a questionnaire's responses (0 for a signup form). */
+  stats: { leads: number, confirmed: number, responses: number }
   /** The public read and submit URL (`/v1/forms/<pk>/<key>`) and the hosted page (`/f/<pk>/<key>`), on this server. */
   path: string
   pagePath: string
@@ -118,6 +128,8 @@ export type PublicLeadField = LeadFormField & { optionLabels: string[] }
 export type PublicLeadForm = {
   key: string
   name: string
+  /** A `survey` asks no email unless it has an email field, and its thank-you words follow every answer. */
+  kind: LeadFormKind
   /** The language of these words: the one asked for when the form has it, else its own. */
   locale: string
   /** Every language the form has (its own first). */
@@ -146,8 +158,12 @@ export const DEFAULT_LEAD_SETTINGS: LeadFormSettings = { doubleOptIn: true, conf
 
 /** The words a field shows when the operator leaves its label empty. */
 export const LEAD_FIELD_LABELS: Record<LeadFieldType, string> = {
-  email: 'Email', name: 'Name', text: 'Text', textarea: 'Message', number: 'Number', url: 'Website', phone: 'Phone', select: 'Choose one', checkbox: 'I agree', file: 'Attach a file'
+  email: 'Email', name: 'Name', text: 'Text', textarea: 'Message', number: 'Number', url: 'Website', phone: 'Phone', select: 'Choose one', multiselect: 'Choose any', checkbox: 'I agree', file: 'Attach a file'
 }
+
+export const leadFormKindOf = (value: unknown): LeadFormKind => (value === 'survey' ? 'survey' : 'signup')
+/** Fields whose answer is one or more of their options. */
+export const hasOptions = (f: Pick<LeadFormField, 'type'>) => f.type === 'select' || f.type === 'multiselect'
 
 const HEX = /^#[0-9a-f]{6}$/i
 const PHONE = /^[+()\d\s./-]{5,30}$/
@@ -176,8 +192,20 @@ export function fieldKeyFrom(label: string): string {
 
 const field = (type: LeadFieldType, extra: Partial<LeadFormField> = {}): LeadFormField => ({
   id: newFieldId(), key: type === 'email' || type === 'name' ? type : fieldKeyFrom(extra.label || LEAD_FIELD_LABELS[type]), type, label: LEAD_FIELD_LABELS[type], placeholder: '', required: type === 'email', options: [],
-  accept: type === 'file' ? 'any' : '', maxMB: type === 'file' ? 10 : 0, ...extra
+  accept: type === 'file' ? 'any' : '', maxMB: type === 'file' ? 10 : 0, hidden: false, ...extra
 })
+
+/** A new questionnaire: a question with several answers and one in the person's own words. */
+export function surveyForm(): { fields: LeadFormField[], content: LeadFormContent, style: LeadFormStyle } {
+  return {
+    fields: [
+      field('multiselect', { key: 'likes', label: 'What do you like most?', options: ['Speed', 'Design', 'Price'], required: true }),
+      field('textarea', { key: 'missing', label: 'What is missing?' })
+    ],
+    content: { ...DEFAULT_LEAD_CONTENT, title: 'Tell us what you think', description: 'A few quick questions.', buttonLabel: 'Send', successTitle: 'Thank you', successMessage: 'Your answers were sent.', confirmMessage: '' },
+    style: { ...DEFAULT_LEAD_STYLE }
+  }
+}
 
 /** Starting points for a new form: a single email box, a waitlist, or a form that asks more. */
 export const LEAD_FORM_PRESETS = ['email', 'waitlist', 'detailed'] as const
@@ -217,13 +245,15 @@ function text(raw: Record<string, unknown>, key: string, max: number, errors: st
 }
 
 /**
- * The full list of fields. There is always exactly one email field (added
- * first when missing), at most one name field, and every other key is an
- * attribute key used once.
+ * The full list of fields. A signup form always has exactly one email field
+ * (added first when missing) and at most one name field; a questionnaire has
+ * neither a name nor a file field, its email is just an answer, and it shows
+ * people at least one field. Every other key is an attribute key used once.
  */
-export function validateLeadFields(value: unknown): { fields: LeadFormField[], errors: string[] } {
+export function validateLeadFields(value: unknown, kind: LeadFormKind = 'signup'): { fields: LeadFormField[], errors: string[] } {
   const errors: string[] = []
-  if (!Array.isArray(value)) return { fields: presetForm('email').fields, errors: ['fields must be a list'] }
+  const survey = kind === 'survey'
+  if (!Array.isArray(value)) return { fields: survey ? surveyForm().fields : presetForm('email').fields, errors: ['fields must be a list'] }
   if (value.length > LEAD_FORM_LIMITS.fields) errors.push(`A form has at most ${LEAD_FORM_LIMITS.fields} fields`)
   const ids = new Set<string>()
   const keys = new Set<string>()
@@ -233,8 +263,12 @@ export function validateLeadFields(value: unknown): { fields: LeadFormField[], e
     const at = `Field ${index + 1}`
     const type = raw.type as LeadFieldType
     if (!LEAD_FIELD_TYPES.includes(type)) { errors.push(`${at}: type is one of ${LEAD_FIELD_TYPES.join(', ')}`); continue }
+    if (survey && (type === 'name' || type === 'file')) { errors.push(`${at}: a questionnaire has no ${type} field`); continue }
     if ((type === 'email' || type === 'name') && fields.some(f => f.type === type)) { errors.push(`${at}: a form has one ${type} field`); continue }
     if (type === 'file' && fields.filter(f => f.type === 'file').length >= LEAD_FORM_LIMITS.files) { errors.push(`${at}: a form has at most ${LEAD_FORM_LIMITS.files} file fields`); continue }
+    // A hidden answer comes from the site or the app: a signup's address is the visitor's to type, and a file is theirs to pick.
+    const hidden = raw.hidden === true
+    if (hidden && (type === 'file' || (type === 'email' && !survey))) { errors.push(`${at}: ${type === 'file' ? 'a file field' : 'the email field'} cannot be hidden`); continue }
     let id = typeof raw.id === 'string' && /^[\w-]{1,40}$/.test(raw.id) ? raw.id : ''
     if (!id || ids.has(id)) id = newFieldId()
     ids.add(id)
@@ -248,7 +282,7 @@ export function validateLeadFields(value: unknown): { fields: LeadFormField[], e
     if (keys.has(key)) { errors.push(`${at}: the key "${key}" is used twice`); continue }
     keys.add(key)
     let options: string[] = []
-    if (type === 'select') {
+    if (type === 'select' || type === 'multiselect') {
       const list = Array.isArray(raw.options) ? raw.options : []
       options = [...new Set(list.map(o => String(o ?? '').trim().slice(0, LEAD_FORM_LIMITS.option)).filter(Boolean))].slice(0, LEAD_FORM_LIMITS.options)
       if (!options.length) errors.push(`${at}: a choice needs at least one option`)
@@ -267,16 +301,18 @@ export function validateLeadFields(value: unknown): { fields: LeadFormField[], e
       key,
       type,
       label,
-      placeholder: type === 'checkbox' || type === 'select' || type === 'file' ? '' : text(raw, 'placeholder', LEAD_FORM_LIMITS.placeholder, errors, `${at}: placeholder`),
-      // The address is what the form is for.
-      required: type === 'email' ? true : raw.required === true,
+      placeholder: type === 'checkbox' || hasOptions({ type }) || type === 'file' ? '' : text(raw, 'placeholder', LEAD_FORM_LIMITS.placeholder, errors, `${at}: placeholder`),
+      // A signup's address is what the form is for; nobody can fill in a field they do not see.
+      required: type === 'email' && !survey ? true : !hidden && raw.required === true,
       options,
       accept,
-      maxMB
+      maxMB,
+      hidden
     })
   }
-  if (!fields.some(f => f.type === 'email')) fields.unshift(field('email', { placeholder: 'you@example.com' }))
+  if (!survey && !fields.some(f => f.type === 'email')) fields.unshift(field('email', { placeholder: 'you@example.com' }))
   if (fields.length > LEAD_FORM_LIMITS.fields) fields.length = LEAD_FORM_LIMITS.fields
+  if (survey && !fields.some(f => !f.hidden)) errors.push('A questionnaire needs at least one field people see')
   return { fields, errors }
 }
 
@@ -354,8 +390,8 @@ export const normalizeLeadContent = (value: unknown) => validateLeadContent(valu
 export const normalizeLeadStyle = (value: unknown) => validateLeadStyle(value).style
 export const normalizeLeadSettings = (value: unknown) => validateLeadSettings(value).settings
 
-/** Saved fields as they are (they were checked on write); a form with none still asks for an email. */
-export function leadFieldsOf(value: unknown): LeadFormField[] {
+/** Saved fields as they are (they were checked on write); a signup form with none still asks for an email. */
+export function leadFieldsOf(value: unknown, kind: LeadFormKind = 'signup'): LeadFormField[] {
   const list = Array.isArray(value) ? value : []
   const fields = list.map((item): LeadFormField => {
     const f = record(item)
@@ -363,10 +399,11 @@ export function leadFieldsOf(value: unknown): LeadFormField[] {
     return {
       id: String(f.id || ''), key: String(f.key || ''), type, label: String(f.label || ''), placeholder: String(f.placeholder || ''), required: f.required === true, options: Array.isArray(f.options) ? f.options.map(String) : [],
       accept: type === 'file' ? (LEAD_FILE_KINDS.includes(f.accept as LeadFileKind) ? f.accept as LeadFileKind : 'any') : '',
-      maxMB: type === 'file' ? Number(f.maxMB) || 10 : 0
+      maxMB: type === 'file' ? Number(f.maxMB) || 10 : 0,
+      hidden: f.hidden === true
     }
   })
-  return fields.some(f => f.type === 'email') ? fields : [field('email'), ...fields]
+  return kind === 'survey' || fields.some(f => f.type === 'email') ? fields : [field('email'), ...fields]
 }
 
 // ---- the words HelpBites adds ------------------------------------------------------
@@ -507,9 +544,30 @@ export function fillWords(words: string, values: Record<string, string | number>
 
 // ---- a submission ----------------------------------------------------------------
 
-export type LeadSubmission = { email: string, name: string, attributes: Record<string, ContactAttributeValue>, bot: boolean }
+/** An answer as it is kept: a multiselect's is the list of options picked. */
+export type LeadAnswer = ContactAttributeValue | string[]
+export type LeadSubmission = { email: string, name: string, attributes: Record<string, LeadAnswer>, bot: boolean }
 
 const TRUE = new Set(['true', 'on', 'yes', '1'])
+
+/**
+ * A multiselect's answer as the options picked, in the options' order: a list
+ * (JSON, or a plain form that sends the name once per ticked box), or one
+ * value that is an option or a comma-separated list of them. Translated
+ * option words are understood (`aliases`). null when a value is no option.
+ */
+export function readMultiselect(f: LeadFormField, raw: unknown, aliases: Record<string, string> = {}): string[] | null {
+  const option = (value: string) => (f.options.includes(value) ? value : Object.hasOwn(aliases, value) ? aliases[value] : undefined)
+  const one = Array.isArray(raw) || raw === undefined || raw === null ? '' : String(raw).trim()
+  const list = Array.isArray(raw) ? raw.map(v => String(v ?? '').trim()) : !one ? [] : option(one) ? [one] : one.split(',').map(v => v.trim())
+  const picked = new Set<string>()
+  for (const value of list.filter(Boolean)) {
+    const found = option(value)
+    if (!found) return null
+    picked.add(found)
+  }
+  return f.options.filter(o => picked.has(o))
+}
 
 /**
  * What someone typed, checked against the form's fields: a JSON body, a plain
@@ -526,9 +584,19 @@ export function readLeadSubmission(fields: LeadFormField[], body: Record<string,
   const submission: LeadSubmission = { email: '', name: '', attributes: {}, bot: Boolean(String(body.website ?? '').trim()) }
   for (const f of fields) {
     if (f.type === 'file') continue
-    const raw = body[f.key]
-    const blank = raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim())
+    // A name sent twice (a plain form) counts once, except a multiselect's: that is its list.
+    const raw = Array.isArray(body[f.key]) && f.type !== 'multiselect' ? (body[f.key] as unknown[])[0] : body[f.key]
+    const blank = raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim()) || (Array.isArray(raw) && !raw.length)
     const say = (template: string) => fillWords(template, { label: f.label || LEAD_FIELD_LABELS[f.type] })
+    // Nobody saw a hidden field: no answer from the site or the app is no answer, not a "no".
+    if (f.hidden && blank) continue
+    if (f.type === 'multiselect') {
+      const picked = blank ? [] : readMultiselect(f, raw, options.aliases?.[f.key])
+      if (!picked) errors.push(say(words.choice))
+      else if (picked.length) submission.attributes[f.key] = picked
+      else if (f.required) errors.push(say(words.required))
+      continue
+    }
     if (f.type === 'checkbox') {
       const on = raw === true || TRUE.has(String(raw ?? '').trim().toLowerCase())
       if (f.required && !on) errors.push(say(words.tick))
@@ -668,6 +736,73 @@ export function leadFormMaxBytes(fields: LeadFormField[]): number {
 /** A stored upload as the panel and the API list it. */
 export type LeadFile = { id: string, formId: string, contactId: string, field: string, name: string, mime: string, size: number, createdAt: string | null }
 
+// ---- a questionnaire's responses -------------------------------------------------------
+
+/** One answered questionnaire: the answers by field key, and the language the person used. */
+export type LeadFormResponse = { id: string, formId: string, answers: Record<string, LeadAnswer>, locale: string, createdAt: string | null }
+
+/** What one field's answers add up to. */
+export type LeadFieldResult = {
+  id: string
+  key: string
+  type: LeadFieldType
+  label: string
+  /** Responses that answered it. */
+  answered: number
+  /** `select` and `multiselect`: how often each option was picked (every option, 0 included); `checkbox`: `true` and `false`. */
+  counts?: Record<string, number>
+  /** `number`, once someone answered it. */
+  stats?: { min: number, max: number, mean: number, median: number }
+  /** `number`: the 50 most common answers, most common first. */
+  values?: Array<{ value: number, count: number }>
+}
+export type LeadFormResults = { total: number, fields: LeadFieldResult[] }
+
+const answered = (value: unknown) => value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && !value.length)
+
+/** A questionnaire's answers added up, field by field, in the form's order. */
+export function tallyLeadResponses(fields: LeadFormField[], answers: Array<Record<string, unknown>>): LeadFormResults {
+  return {
+    total: answers.length,
+    fields: fields.filter(f => f.type !== 'file').map((f) => {
+      const given = answers.map(a => a[f.key]).filter(answered)
+      const result: LeadFieldResult = { id: f.id, key: f.key, type: f.type, label: f.label || LEAD_FIELD_LABELS[f.type], answered: given.length }
+      if (hasOptions(f)) {
+        // An answer to an option removed since still counts, after the current ones.
+        const counts: Record<string, number> = Object.fromEntries(f.options.map(o => [o, 0]))
+        for (const value of given.flatMap(v => (Array.isArray(v) ? v : [v])).map(String)) counts[value] = (Object.hasOwn(counts, value) ? counts[value]! : 0) + 1
+        result.counts = counts
+      } else if (f.type === 'checkbox') {
+        result.counts = { true: given.filter(v => v === true).length, false: given.filter(v => v === false).length }
+      } else if (f.type === 'number') {
+        const numbers = given.map(Number).filter(Number.isFinite).sort((a, b) => a - b)
+        if (numbers.length) {
+          const mid = numbers.length >> 1
+          result.stats = { min: numbers[0]!, max: numbers.at(-1)!, mean: numbers.reduce((sum, n) => sum + n, 0) / numbers.length, median: numbers.length % 2 ? numbers[mid]! : (numbers[mid - 1]! + numbers[mid]!) / 2 }
+        }
+        const often = new Map<number, number>()
+        for (const n of numbers) often.set(n, (often.get(n) || 0) + 1)
+        result.values = [...often].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value - b.value).slice(0, 50)
+      }
+      return result
+    })
+  }
+}
+
+/** A CSV cell: quoted when it needs to be, and never read as a formula by a spreadsheet (anyone can answer a public form). */
+function csvCell(value: unknown): string {
+  let text = Array.isArray(value) ? value.join('; ') : value === undefined || value === null ? '' : String(value)
+  if (/^[=+\-@\t\r]/.test(text) && typeof value !== 'number') text = `'${text}`
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+/** Responses as CSV: one row each, a column per field key (a multiselect's picks joined with "; "), then createdAt and locale. */
+export function leadResponsesCsv(fields: LeadFormField[], responses: LeadFormResponse[]): string {
+  const keys = fields.filter(f => f.type !== 'file').map(f => f.key)
+  const rows = [[...keys, 'createdAt', 'locale'], ...responses.map(r => [...keys.map(k => r.answers[k]), r.createdAt || '', r.locale])]
+  return `${rows.map(row => row.map(csvCell).join(',')).join('\r\n')}\r\n`
+}
+
 // ---- translations --------------------------------------------------------------------
 
 /** The words of a field a translation replaces; `options` line up with the field's own, and an empty one falls back. */
@@ -686,7 +821,7 @@ const CONTENT_LIMITS: Record<keyof LeadFormContent, number> = {
 export const leadFormLocaleOf = (value: unknown): string => normalizeLocale(value) || DEFAULT_CONTENT_LOCALE
 
 /** The words of a field a translator works on: its label, its placeholder (when it shows one), its options. */
-const fieldTexts = (f: LeadFormField): Array<'label' | 'placeholder'> => (f.type === 'checkbox' || f.type === 'select' || f.type === 'file' ? ['label'] : ['label', 'placeholder'])
+const fieldTexts = (f: LeadFormField): Array<'label' | 'placeholder'> => (f.type === 'checkbox' || hasOptions(f) || f.type === 'file' ? ['label'] : ['label', 'placeholder'])
 
 /**
  * Translations as sent by an operator, on top of `base`: a language that is
@@ -720,7 +855,7 @@ export function validateLeadTranslations(value: unknown, fields: LeadFormField[]
         if (word) words[key] = word
       }
       const options = r.options
-      if (f.type === 'select' && Array.isArray(options)) {
+      if (hasOptions(f) && Array.isArray(options)) {
         const list = f.options.map((_, i) => String(options[i] ?? '').trim().slice(0, LEAD_FORM_LIMITS.option))
         if (list.some(Boolean)) words.options = list
       }
@@ -758,12 +893,14 @@ export function leadFormTexts(content: LeadFormContent, fields: LeadFormField[])
   const out: Record<string, string> = {}
   for (const key of CONTENT_KEYS) if (content[key].trim()) out[`content.${key}`] = content[key]
   for (const f of fields) {
+    // Nobody reads a hidden field's words.
+    if (f.hidden) continue
     // A field left without a label shows its default one, which needs a translation too.
     for (const key of fieldTexts(f)) {
       const value = key === 'label' ? f.label || LEAD_FIELD_LABELS[f.type] : f[key]
       if (value.trim()) out[`${f.id}.${key}`] = value
     }
-    if (f.type === 'select') f.options.forEach((option, i) => { if (option.trim()) out[`${f.id}.options.${i}`] = option })
+    if (hasOptions(f)) f.options.forEach((option, i) => { if (option.trim()) out[`${f.id}.options.${i}`] = option })
   }
   return out
 }
@@ -788,7 +925,7 @@ export function leadTranslationFromTexts(texts: Record<string, string>, fields: 
   for (const f of fields) {
     const words: Partial<LeadFieldText> = {}
     for (const key of fieldTexts(f)) if (texts[`${f.id}.${key}`]) words[key] = texts[`${f.id}.${key}`]
-    if (f.type === 'select') {
+    if (hasOptions(f)) {
       const options = f.options.map((_, i) => texts[`${f.id}.options.${i}`] || '')
       if (options.some(Boolean)) words.options = options
     }
@@ -817,7 +954,7 @@ export function localizeLeadForm(content: LeadFormContent, fields: LeadFormField
 export function leadOptionAliases(fields: LeadFormField[], translations: LeadFormTranslations): Record<string, Record<string, string>> {
   const out: Record<string, Record<string, string>> = {}
   for (const f of fields) {
-    if (f.type !== 'select') continue
+    if (!hasOptions(f)) continue
     const map: Record<string, string> = {}
     for (const translation of Object.values(translations)) translation.fields[f.id]?.options?.forEach((label, i) => { if (label && f.options[i] && !f.options.includes(label)) map[label] = f.options[i]! })
     if (Object.keys(map).length) out[f.key] = map

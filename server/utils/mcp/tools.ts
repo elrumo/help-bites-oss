@@ -1621,7 +1621,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   // ---- lead forms and the files sent through them -------------------------------------------
   {
     name: 'list_lead_forms', title: 'List lead forms', readOnly: true, method: 'GET', path: '/v1/admin/lead-forms',
-    description: 'Every lead form (waitlist or interest form) of a project with its fields, words, look, settings and stats: `leads` (people who came through it) and `confirmed` (those on the list). `path` is the public URL sites read and post to, `pagePath` the hosted page. The leads themselves are contacts: list_contacts with the form\'s segment.',
+    description: 'Every lead form of a project: waitlists and interest forms (`kind: signup`) and questionnaires (`kind: survey`), with fields, words, look, settings and stats: `leads` (people who came through it), `confirmed` (those on the list) and a questionnaire\'s `responses`. `path` is the public URL sites read and post to, `pagePath` the hosted page. The leads themselves are contacts: list_contacts with the form\'s segment.',
     params: { project: projectId }
   },
   {
@@ -1631,15 +1631,16 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'create_lead_form', title: 'Create a lead form', method: 'POST', path: '/v1/admin/lead-forms',
-    description: 'A waitlist or interest form, live at once at its public URL. `preset` starts it from an email box and a button (email), email and name (waitlist) or email, name, company, role and a question (detailed); anything else you send replaces the preset\'s. A segment of the form\'s leads is made with it. A project has at most 50 forms. Answers `{ form }`.',
+    description: 'A waitlist or interest form, or a questionnaire (`kind: survey`), live at once at its public URL. `preset` starts a signup form from an email box and a button (email), email and name (waitlist) or email, name, company, role and a question (detailed); anything else you send replaces the preset\'s. A signup form gets a segment of its leads; a questionnaire makes no contacts and keeps each answered form as a response (list_lead_form_responses, get_lead_form_results). A project has at most 50 forms. Answers `{ form }`.',
     params: {
       project: { ...projectId, in: 'query' },
-      name: { type: 'string', description: 'The form\'s name, up to 80 characters. Default Waitlist.' },
+      name: { type: 'string', description: 'The form\'s name, up to 80 characters. Default Waitlist (Questionnaire for a survey).' },
+      kind: { type: 'string', enum: ['signup', 'survey'], description: 'signup (default): everyone who sends it becomes a contact. survey: a questionnaire; it starts from two sample questions and ignores preset and the after-signup settings.' },
       preset: { type: 'string', enum: ['email', 'waitlist', 'detailed'], description: 'The starting point. Default email.' },
       key: { type: 'string', description: 'The name sites ask for it by: 1 to 40 lowercase letters, digits and dashes. Default: made from the name.' },
       active: { type: 'boolean', description: 'false creates it closed (its public URL answers 404). Default true.' },
       locale: { type: 'string', description: 'The language the form is written in, a tag such as en or pt-BR. Default en.' },
-      fields: { type: 'array', items: { type: 'object' }, description: 'Up to 12 fields in order, each `{ id?, type, key?, label?, placeholder?, required?, options?, accept?, maxMB? }`. `type` is email, name, text, textarea, number, url, phone, select, checkbox or file; there is always one email field (added first when missing) and at most one name. `key` is the contact attribute the answer is saved in (letters, digits and _; not email, name, website, pk, form, project, externalId, tags or subscription). A select needs `options` (up to 20). A file field takes `accept` (images, documents or any) and `maxMB` (1 to 20), at most three, and needs file storage on the server.' },
+      fields: { type: 'array', items: { type: 'object' }, description: 'Up to 12 fields in order, each `{ id?, type, key?, label?, placeholder?, required?, options?, hidden?, accept?, maxMB? }`. `type` is email, name, text, textarea, number, url, phone, select, multiselect, checkbox or file; a signup form always has one email field (added first when missing) and at most one name; a survey has no name or file field and its email is optional. `key` is the contact attribute (or a survey\'s answer key) the answer is saved in (letters, digits and _; not email, name, website, pk, form, project, externalId, tags or subscription). A select or multiselect needs `options` (up to 20); a multiselect\'s answer is a list of them. `hidden: true` keeps a field off the page: the site or app sends its answer (an app version, a platform); it is never required, and a signup form\'s email cannot be hidden. A file field takes `accept` (images, documents or any) and `maxMB` (1 to 20), at most three, and needs file storage on the server.' },
       content: { type: 'object', description: 'The form\'s words: `{ title, description, buttonLabel, successTitle, successMessage, confirmMessage, footnote }`; keys you leave out keep the preset\'s.' },
       style: { type: 'object', description: 'The look: `{ accent, background, text }` as #rrggbb or empty for the project\'s, `radius` (0 to 32), `font` (system, rounded, serif or mono), `layout` (stacked or inline).' },
       settings: { type: 'object', description: 'What happens after sign-up: `{ doubleOptIn, confirmTemplate, welcomeTemplate, sequence, tags, redirectUrl }`. doubleOptIn (default true) makes people confirm their address by email first: leave it on unless the user says otherwise. confirmTemplate (a send key or id; must use {{confirmUrl}}) and welcomeTemplate (sent once they are on the list) are email templates of the project, `sequence` is a sequence id they start, `tags` (up to 10) are added to the contact and `redirectUrl` is an http(s) address people are sent to afterwards.' },
@@ -1648,14 +1649,15 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'update_lead_form', title: 'Edit a lead form', method: 'PATCH', path: '/v1/admin/lead-forms/{id}',
-    description: 'Change a form; only the keys you send change and they are live at once. `fields` is the WHOLE list, in order (it REPLACES the old one, so read the form first and keep each field\'s `id` to keep its answers and translations). `content`, `style` and `settings` merge key by key. `active: false` closes the form (its public URL answers 404). Changing `key` moves the public URL. Answers `{ form }`.',
+    description: 'Change a form; only the keys you send change and they are live at once. `kind` switches between signup and survey (the fields are checked against the new kind). `fields` is the WHOLE list, in order (it REPLACES the old one, so read the form first and keep each field\'s `id` to keep its answers and translations). `content`, `style` and `settings` merge key by key. `active: false` closes the form (its public URL answers 404). Changing `key` moves the public URL. Answers `{ form }`.',
     params: {
       id: id('lead form'),
       name: { type: 'string', description: 'The form\'s name, up to 80 characters.' },
+      kind: { type: 'string', enum: ['signup', 'survey'], description: 'signup: everyone becomes a contact. survey: a questionnaire whose answers are kept as responses (no name or file field).' },
       key: { type: 'string', description: 'The name sites ask for it by: 1 to 40 lowercase letters, digits and dashes. Sites using the old one get a 404.' },
       active: { type: 'boolean', description: 'false closes the form, true opens it again.' },
       locale: { type: 'string', description: 'The language the form is written in, a tag such as en or pt-BR.' },
-      fields: { type: 'array', items: { type: 'object' }, description: 'The whole list of up to 12 fields, each `{ id?, type, key?, label?, placeholder?, required?, options?, accept?, maxMB? }`. `type` is email, name, text, textarea, number, url, phone, select, checkbox or file; one email field is always kept and there is at most one name. `key` is the contact attribute the answer is saved in. A select needs `options` (up to 20). A file field takes `accept` (images, documents or any) and `maxMB` (1 to 20), at most three, and needs file storage on the server.' },
+      fields: { type: 'array', items: { type: 'object' }, description: 'The whole list of up to 12 fields, each `{ id?, type, key?, label?, placeholder?, required?, options?, hidden?, accept?, maxMB? }`. `type` is email, name, text, textarea, number, url, phone, select, multiselect, checkbox or file; a signup form always keeps one email field and has at most one name; a survey has no name or file field and its email is optional. `key` is the contact attribute (or a survey\'s answer key) the answer is saved in. A select or multiselect needs `options` (up to 20). `hidden: true` keeps a field off the page (the site or app sends its answer); never required, and a signup form\'s email cannot be hidden. A file field takes `accept` (images, documents or any) and `maxMB` (1 to 20), at most three, and needs file storage on the server.' },
       content: { type: 'object', description: 'The form\'s words, merged key by key: `{ title, description, buttonLabel, successTitle, successMessage, confirmMessage, footnote }`.' },
       style: { type: 'object', description: 'The look, merged key by key: `{ accent, background, text }` as #rrggbb or empty, `radius` (0 to 32), `font` (system, rounded, serif or mono), `layout` (stacked or inline).' },
       settings: { type: 'object', description: 'Merged key by key: `{ doubleOptIn, confirmTemplate, welcomeTemplate, sequence, tags, redirectUrl }`. An empty string clears a template, the sequence or the redirect; `tags` REPLACES the list. The templates and the sequence must exist in the project; the confirmation template must use {{confirmUrl}}. Keep doubleOptIn on unless the user says otherwise.' },
@@ -1664,7 +1666,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'delete_lead_form', title: 'Delete a lead form', destructive: true, method: 'DELETE', path: '/v1/admin/lead-forms/{id}',
-    description: 'Sites that ask for the form get a 404 from then on. Its leads stay contacts and its segment stays, so campaigns aimed at it keep working. Confirm with the user first.',
+    description: 'Sites that ask for the form get a 404 from then on. Its leads stay contacts and its segment stays, so campaigns aimed at it keep working; a questionnaire\'s responses are deleted with it. Confirm with the user first.',
     params: { id: id('lead form') }
   },
   {
@@ -1675,6 +1677,25 @@ export const MCP_TOOLS: readonly McpTool[] = [
       locales: { type: 'array', required: true, description: 'Up to 8 language tags such as es, fr or pt-BR, other than the form\'s own language.' },
       overwrite: { type: 'boolean', description: 'true replaces translations that already exist (including ones a person edited). Default false.' }
     }
+  },
+  {
+    name: 'list_lead_form_responses', title: 'List a questionnaire\'s responses', readOnly: true, method: 'GET', path: '/v1/admin/lead-forms/{id}/responses',
+    description: 'The responses a questionnaire (a lead form of kind survey) kept, newest first: each its `answers` by field key (a multiselect\'s is the list of options picked), the `locale` the person used and `createdAt`. Answers `{ responses, total }`; page with offset. For the numbers use get_lead_form_results.',
+    params: {
+      id: id('lead form'),
+      offset: { type: 'integer', description: 'Responses to skip.' },
+      limit: { ...limit(200), default: 50 }
+    }
+  },
+  {
+    name: 'get_lead_form_results', title: 'Add up a questionnaire\'s responses', readOnly: true, method: 'GET', path: '/v1/admin/lead-forms/{id}/results',
+    description: 'Every response of a questionnaire added up field by field: `answered` per field, `counts` per option for a select or multiselect (0 included) and true/false for a checkbox, and for a number its `stats` (min, median, mean, max) and its 50 most common `values`. Answers `{ total, fields }`.',
+    params: { id: id('lead form') }
+  },
+  {
+    name: 'delete_lead_form_response', title: 'Delete a questionnaire response', destructive: true, method: 'DELETE', path: '/v1/admin/lead-forms/{id}/responses/{responseId}',
+    description: 'Removes one response of a questionnaire for good: it leaves the list, the results and the CSV. Confirm with the user first.',
+    params: { id: id('lead form'), responseId: id('response') }
   },
   {
     name: 'list_lead_files', title: 'List files sent through lead forms', readOnly: true, method: 'GET', path: '/v1/admin/lead-files',

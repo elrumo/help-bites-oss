@@ -980,9 +980,9 @@
     },
     {
       "id": "lead-forms",
-      "name": "Lead forms and waitlists",
+      "name": "Lead forms, waitlists and questionnaires",
       "category": "marketing",
-      "summary": "Waitlist, \"notify me\" and interest forms, from a single email box to custom fields and file uploads, on a site (forms.js or plain HTML), a hosted page, in a SwiftUI app or over the API, in the visitor's language. Leads become contacts marked Added via: Lead form, in a segment made for each form, with optional double opt-in, a welcome email from a template and a sequence; files they send are kept privately for the team.",
+      "summary": "Waitlist, \"notify me\" and interest forms, from a single email box to custom fields and file uploads, on a site (forms.js or plain HTML), a hosted page, in a SwiftUI app or over the API, in the visitor's language. Leads become contacts marked Added via: Lead form, in a segment made for each form, with optional double opt-in, a welcome email from a template and a sequence; files they send are kept privately for the team. Questionnaires keep each answered form as a response instead (no contact, no address or IP), with multiple choice and hidden answers sent by the app, added up in the panel, listed and exported as CSV.",
       "editions": [
         "community",
         "cloud"
@@ -993,7 +993,8 @@
         "panel": [
           "app/pages/projects/[id]/forms/index.vue",
           "app/pages/projects/[id]/forms/[formId].vue",
-          "app/components/contacts/LeadFileList.vue"
+          "app/components/contacts/LeadFileList.vue",
+          "app/components/contacts/LeadFormResponses.vue"
         ],
         "public": [
           "/f/:pk/:key",
@@ -2097,7 +2098,7 @@
     "CMS content has no per-field translations, scheduled publishing or version history; folders such as es/… stand in for languages.",
     "The CMS generates no TypeScript types from component schemas.",
     "The native app shows the plan, usage, plan locks and sending domains, and sends the owner to Stripe's Checkout and customer portal in the browser; the web panel's Settings → Billing is the same screen.",
-    "Lead forms have no CAPTCHA (a honeypot and rate limits only) and no A/B tests; answers are saved on the contact rather than kept as separate submissions, and never overwrite an answer the contact already has. Uploaded files are checked for type and size but not scanned for malware, and the sequence a form starts sends in its templates' own language.",
+    "Lead forms have no CAPTCHA (a honeypot and rate limits only) and no A/B tests; a sign-up form's answers are saved on the contact rather than kept as separate submissions (a questionnaire keeps each response, without a contact), and never overwrite an answer the contact already has. Uploaded files are checked for type and size but not scanned for malware, and the sequence a form starts sends in its templates' own language.",
     "The native app edits a blog post's Markdown (or an imported post's HTML) as text with a preview; the rich (TipTap) editor and its slash menu are web-only. Blog posts, comments and the embed have no translations, members-only posts have no paid tiers (a member is a signed-in reader), the Ghost import leaves images on the old site.",
     "The needs-attention list is read every minute and whenever the web panel's tab comes back; only the inbox badge follows messages as they arrive. Its numbers can be up to 15 seconds old on the server.",
     "In the native app the iPad sidebar lists a project's sections in the grouped order without group headings.",

@@ -51,6 +51,7 @@ const EXCLUDED: { routes: RegExp, why: string }[] = [
   { routes: /^POST \/v1\/(admin\/(attachments|blog\/images|brand\/assets|emails\/\{\}\/image|knowledge\/imports\/upload|knowledge\/documents\/\{\}\/replace|onboarding\/images|projects\/\{\}\/logo)|attachments)$/, why: 'Multipart file uploads.' },
   { routes: /^PUT \/v1\/feedback\/attachments\/upload\/\{\}$/, why: 'The raw-bytes upload an assistant sends with curl to a ticket URL (create_attachment_upload); a JSON tool cannot carry it.' },
   { routes: /^GET \/v1\/admin\/(knowledge\/documents\/\{\}|lead-files\/\{\})\/download$/, why: 'Binary downloads.' },
+  { routes: /^GET \/v1\/admin\/lead-forms\/\{\}\/responses\.csv$/, why: 'A CSV file download; list_lead_form_responses reads the same responses.' },
   { routes: /^(GET \/v1\/(admin\/(events|emails\/\{\}\/events|emails\/\{\}\/chat\/stream|cms\/chat\/stream)|events|feedback\/events|share\/emails\/\{\}\/events)|DELETE \/v1\/admin\/cms\/chat\/stream)$/, why: 'Live event streams (SSE).' },
   { routes: /^(GET|POST|DELETE) \/v1\/admin\/cms\/chat$|^POST \/v1\/admin\/emails\/\{\}\/chat$/, why: 'The streaming AI chats of Pages and the email designer.' },
   { routes: /^POST \/v1\/admin\/(blog|brand)\/preview$/, why: 'Returns rendered HTML for the panel\'s live preview.' },

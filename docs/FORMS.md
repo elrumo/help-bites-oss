@@ -10,6 +10,10 @@ them under **Contacts → People** with **Added via: Lead form**, each form gets
 segment of its own, and you can send them a welcome email, start them on a
 [sequence](MARKETING.md#sequences) and email them later with a campaign.
 
+To ask questions without signing anyone up, make the form a
+[questionnaire](#questionnaires): each answered form is kept as a response, and
+the panel adds them up.
+
 Panel: **Project → Forms**, in the web panel or the native app.
 
 ## A form
@@ -20,8 +24,8 @@ taking sign-ups answers `404`, and the script draws nothing.
 
 ### Fields
 
-Up to 12, in order. There is always exactly one email field; everything else is
-up to you, from a single email box to a longer form.
+Up to 12, in order. A sign-up form always has exactly one email field;
+everything else is up to you, from a single email box to a longer form.
 
 | Type | Saved as | Notes |
 |---|---|---|
@@ -32,6 +36,7 @@ up to you, from a single email box to a longer form.
 | `url` | an attribute | An http(s) address. |
 | `phone` | an attribute | Digits, spaces, `+ ( ) . / -`. |
 | `select` | an attribute | One of up to 20 options. |
+| `multiselect` | an attribute (the picks joined with `, `) | Any of up to 20 options: send a list. |
 | `checkbox` | an attribute (`true` / `false`) | Make it required for "I agree to…". |
 | `file` | a private file of the contact | Up to 3 per form. See [Files](#files). |
 
@@ -40,6 +45,16 @@ its answer is saved in (letters, digits and `_`, starting with a letter). Two
 forms that ask the same thing should use the same key. A form never overwrites
 an answer a contact already has (anyone can type someone else's address into a
 form), so the first answer stays; change it in the panel or with the contacts API.
+
+A field with `hidden: true` is not drawn by the script, the hosted page or the
+Swift snippet: your site or app sends its answer (`values` in the script, or the
+API), such as a plan, a referrer or an app version. A hidden field is never
+required, sending nothing for it is fine, and neither a file field nor a sign-up
+form's email field can be hidden.
+
+A `multiselect` answer is a list of option values in JSON (`["iPhone", "Mac"]`),
+the field's name once per ticked box from a plain HTML form, or one text of
+options separated by commas. Any value that is not an option is an error.
 
 ### Words and look
 
@@ -135,6 +150,77 @@ Welcome emails count as marketing: they carry `List-Unsubscribe`, show in the
 email log with source **Lead form** and batch id `lf_<form>_<contact>`, and count
 towards your plan's email. Confirmation emails are sent by HelpBites itself.
 
+## Questionnaires
+
+A form of `kind: "survey"` asks questions and keeps the answers, without signing
+anyone up: a beta survey, a "what should we build next", a one-question poll in
+an app. Each answered form is one **response**: the answers by field key and the
+language it was answered in. Nobody becomes a contact, joins a segment, gets an
+email or a tag, and no address or IP is kept with the response. Make one with
+**New form → Questionnaire** in the panel, or `"kind": "survey"` on create; PATCH
+`kind` to switch a form (its fields are checked against the new kind).
+
+- **Fields:** any type but `name` and `file`. An `email` field is optional and is
+  only an answer like any other. At least one field must be one people see.
+- **Settings** (`doubleOptIn`, templates, the sequence, tags) do nothing for a
+  questionnaire; `redirectUrl` still sends a plain HTML form and the hosted page
+  on. The public form has `kind: "survey"` and `doubleOptIn: false`.
+- **Sending:** the same public route as a sign-up, with the answers by key,
+  `locale`, and an optional `clientId` (any text up to 100 characters). An app
+  that retries after a network failure sends the same body with the same
+  `clientId`: the form keeps one response per `clientId`, and the retry answers
+  `202` again. The honeypot, origin check and rate limits are the sign-up's.
+- **Limits:** up to 20,000 responses per form; after that a submission answers
+  `402` with the form's "closed" words. Delete responses (or the form) to make room.
+- **Totals** count every response against the fields as they are now: each
+  option of a choice with how often it was picked (every option, 0 included;
+  a picked option removed since comes after), a checkbox's `true` and `false`,
+  and a number's lowest, highest, mean and median with its most common values.
+  Text answers are in the list and the CSV.
+- **Deleting the form** deletes its responses.
+
+```bash
+HOST=https://YOUR-SUPPORT-HOST
+KEY=ak_...
+
+# A questionnaire with a list of choices, a question and a hidden app version
+curl -s $HOST/v1/admin/lead-forms -H "authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
+  "project": "PROJECT_ID", "name": "Beta survey", "key": "beta-survey", "kind": "survey",
+  "fields": [
+    { "type": "multiselect", "key": "likes", "label": "What do you use most?", "options": ["Editing", "Albums", "Sync"], "required": true },
+    { "type": "textarea", "key": "missing", "label": "What is missing?" },
+    { "type": "text", "key": "app_version", "hidden": true }
+  ]
+}'
+
+# Someone answers (the public key; retries send the same clientId)
+curl -s $HOST/v1/forms/PROJECT_PUBLIC_KEY/beta-survey -H 'content-type: application/json' \
+  -d '{"likes":["Editing","Sync"],"missing":"Video","app_version":"1.4","locale":"en","clientId":"beta-survey-6F1C"}'
+# 202 {"ok":true,"pending":false}
+
+# The responses, newest first; what they add up to; all of them as CSV; delete one
+curl -s "$HOST/v1/admin/lead-forms/FORM_ID/responses?offset=0&limit=50" -H "authorization: Bearer $KEY"
+curl -s $HOST/v1/admin/lead-forms/FORM_ID/results -H "authorization: Bearer $KEY"
+curl -s -OJ $HOST/v1/admin/lead-forms/FORM_ID/responses.csv -H "authorization: Bearer $KEY"
+curl -s -X DELETE $HOST/v1/admin/lead-forms/FORM_ID/responses/RESPONSE_ID -H "authorization: Bearer $KEY"
+```
+
+```json
+{
+  "total": 2,
+  "fields": [
+    { "id": "fd_1", "key": "likes", "type": "multiselect", "label": "What do you use most?", "answered": 2, "counts": { "Editing": 2, "Albums": 0, "Sync": 1 } },
+    { "id": "fd_2", "key": "missing", "type": "textarea", "label": "What is missing?", "answered": 1 },
+    { "id": "fd_3", "key": "app_version", "type": "text", "label": "Text", "answered": 2 }
+  ]
+}
+```
+
+A response is `{ id, formId, answers, locale, createdAt }`; a `multiselect`
+answer is a list. The CSV has a column per field key (a multiselect's picks
+joined with `; `), then `createdAt` and `locale`, newest first; a cell that would
+start a spreadsheet formula starts with `'`.
+
 ## Plug and play: web
 
 One script tag. It draws the form where you put it:
@@ -148,7 +234,9 @@ works. It is MIT-licensed, has no dependencies, and draws the form from JSON in 
 shadow root (your CSS and its CSS never collide). It posts the answers itself and
 shows the thank-you words; a form with double opt-in shows its `confirmMessage`.
 A form with a file field sends its answers as `multipart/form-data`, checks each
-file's size before sending and shows how large a file may be.
+file's size before sending and shows how large a file may be. A `multiselect`
+is a row of options to tick, hidden fields are not drawn (`values` answers them),
+and a questionnaire has no email box unless you add one.
 
 ### Options
 
@@ -181,7 +269,7 @@ Set them as `data-*` attributes or in `init`:
 
 `labels` takes `title`, `description`, `button`, `successTitle`,
 `successMessage`, `confirmMessage` and `footnote`. `values` fills in answers for
-fields the visitor does not see; only keys the form has are saved. More forms on
+fields the visitor does not see (hidden fields); only keys the form has are saved. More forms on
 one page: another script tag, or `HelpBitesForms.push(['render', { form: 'beta', target: '#beta' }])`.
 Every outcome is also a `helpbites:form` event on `window`, with `detail.type`
 set to `submit`, `success` (and `detail.pending`) or `error`.
@@ -228,6 +316,9 @@ key; the panel's **HTML** tab writes this for your form:
 ```
 
 A wrong answer comes back as the hosted page with the problem and what was typed.
+A `multiselect` is one checkbox per option, all with the field's key as `name`
+and the option as `value`; a hidden field is `<input type="hidden">` with the
+answer as its `value`.
 A form with a file field needs `enctype="multipart/form-data"` and an
 `<input type="file" name="<key>">`; the HTML tab writes both. Add
 `<input type="hidden" name="locale" value="es">` for errors and emails in that
@@ -259,6 +350,8 @@ struct HelpBitesLeadFormData: Decodable, Equatable {
   struct Field: Decodable, Identifiable, Equatable {
     let id, key, type, label, placeholder: String
     let required: Bool
+    /// Not drawn: your app sends its answer in `values`.
+    let hidden: Bool?
     /// The values a choice sends; `optionLabels` say what they show in this language.
     let options: [String]
     let optionLabels: [String]?
@@ -269,6 +362,8 @@ struct HelpBitesLeadFormData: Decodable, Equatable {
   struct Content: Decodable, Equatable { let title, description, buttonLabel, successTitle, successMessage, confirmMessage, footnote: String }
   struct Style: Decodable, Equatable { let accent: String; let radius: Double }
   let key: String
+  /// `survey` for a questionnaire: answers are kept as a response, nobody signs up.
+  let kind: String?
   /// The language of these words.
   let locale: String?
   let fields: [Field]
@@ -295,6 +390,9 @@ struct HelpBitesLeadForm: View {
   @State private var data: HelpBitesLeadFormData?
   @State private var text: [String: String] = [:]
   @State private var ticked: [String: Bool] = [:]
+  @State private var picked: [String: Set<String>] = [:]
+  /// Sent with a questionnaire, so a retry keeps one response.
+  @State private var clientId = UUID().uuidString
   @State private var files: [String: (name: String, data: Data)] = [:]
   /// The file field being picked.
   @State private var picking: String?
@@ -326,9 +424,20 @@ struct HelpBitesLeadForm: View {
     return VStack(alignment: .leading, spacing: 12) {
       if !data.content.title.isEmpty { Text(data.content.title).font(.title2.weight(.semibold)) }
       if !data.content.description.isEmpty { Text(data.content.description).foregroundStyle(.secondary) }
-      ForEach(data.fields) { field in
+      ForEach(data.fields.filter { $0.hidden != true }) { field in
         switch field.type {
         case "checkbox": Toggle(field.label, isOn: binding(ticked, field.key, false)).tint(tint)
+        case "multiselect":
+          VStack(alignment: .leading, spacing: 6) {
+            Text(field.label).font(.subheadline).foregroundStyle(.secondary)
+            ForEach(Array(field.options.enumerated()), id: \.offset) { i, option in
+              Toggle(field.optionLabels?[i] ?? option, isOn: Binding(
+                get: { picked[field.key, default: []].contains(option) },
+                set: { if $0 { picked[field.key, default: []].insert(option) } else { picked[field.key]?.remove(option) } }
+              ))
+              .tint(tint)
+            }
+          }
         case "select":
           Picker(field.label, selection: binding(text, field.key, "")) {
             Text("—").tag("")
@@ -378,6 +487,7 @@ struct HelpBitesLeadForm: View {
   private func missing(_ field: HelpBitesLeadFormData.Field) -> Bool {
     switch field.type {
     case "checkbox": ticked[field.key] != true
+    case "multiselect": picked[field.key, default: []].isEmpty
     case "file": files[field.key] == nil
     default: (text[field.key] ?? "").isEmpty
     }
@@ -420,6 +530,9 @@ struct HelpBitesLeadForm: View {
     var answers: [String: Any] = values
     for (key, value) in text { answers[key] = value.trimmingCharacters(in: .whitespacesAndNewlines) }
     for (key, value) in ticked { answers[key] = value }
+    // A multiselect sends a list, in the form's order.
+    for field in data.fields where field.type == "multiselect" && field.hidden != true { answers[field.key] = field.options.filter { picked[field.key, default: []].contains($0) } }
+    if data.kind == "survey" { answers["clientId"] = clientId }
     // Errors and emails come in the language the form was shown in.
     if let locale = data.locale { answers["locale"] = locale }
     var request = URLRequest(url: host.appending(path: "v1/forms/\(projectKey)/\(data.key)"))
@@ -436,7 +549,10 @@ struct HelpBitesLeadForm: View {
         body.append(bytes)
         body.append(Data("\r\n".utf8))
       }
-      for (key, value) in answers { part(key, nil, Data(((value as? Bool).map { $0 ? "true" : "" } ?? "\(value)").utf8)) }
+      for (key, value) in answers {
+        // A list goes as one part per item, like a plain form's ticked boxes.
+        for item in value as? [Any] ?? [value] { part(key, nil, Data(((item as? Bool).map { $0 ? "true" : "" } ?? "\(item)").utf8)) }
+      }
       for (key, file) in files { part(key, file.name.replacingOccurrences(of: "\"", with: ""), file.data) }
       body.append(Data("--\(boundary)--\r\n".utf8))
       request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
@@ -471,8 +587,9 @@ HelpBitesLeadForm(host: URL(string: "https://YOUR-SUPPORT-HOST")!, projectKey: "
 
 **Customise it** with `accent`, `cornerRadius` and `design` (`.rounded`,
 `.serif`…), set `locale` for another language than the device's, pass `values`
-for answers you know already (an app version, a plan), and use `onSuccess` to
-move on. File fields open the system file picker and send the form as multipart. It is your file, so change anything: the layout,
+for answers you know already (an app version, a plan: the form's hidden fields),
+and use `onSuccess` to move on. A questionnaire draws the same way, with no email
+box unless it has one, and sends a `clientId` so a second tap keeps one response. File fields open the system file picker and send the form as multipart. It is your file, so change anything: the layout,
 the error words, how a field looks. The button text and the thank-you words come
 from the form, so you change them in the panel without a release.
 
@@ -488,13 +605,13 @@ curl -s 'https://YOUR-SUPPORT-HOST/v1/forms/PROJECT_PUBLIC_KEY/waitlist?locale=e
 ```json
 {
   "form": {
-    "key": "waitlist", "name": "Launch waitlist", "doubleOptIn": true,
+    "key": "waitlist", "name": "Launch waitlist", "kind": "signup", "doubleOptIn": true,
     "locale": "es", "locales": ["en", "es"],
     "project": { "name": "Acme", "logoUrl": "https://cdn.acme.test/icon.png" },
     "fields": [
-      { "id": "fd_1", "key": "email", "type": "email", "label": "Correo", "placeholder": "tu@ejemplo.com", "required": true, "options": [], "optionLabels": [], "accept": "", "maxMB": 0 },
-      { "id": "fd_2", "key": "role", "type": "select", "label": "Tu rol", "placeholder": "", "required": false, "options": ["Founder", "Developer"], "optionLabels": ["Fundador", "Desarrollador"], "accept": "", "maxMB": 0 },
-      { "id": "fd_3", "key": "cv", "type": "file", "label": "Currículum", "placeholder": "", "required": false, "options": [], "optionLabels": [], "accept": "documents", "maxMB": 5 }
+      { "id": "fd_1", "key": "email", "type": "email", "label": "Correo", "placeholder": "tu@ejemplo.com", "required": true, "options": [], "optionLabels": [], "accept": "", "maxMB": 0, "hidden": false },
+      { "id": "fd_2", "key": "role", "type": "select", "label": "Tu rol", "placeholder": "", "required": false, "options": ["Founder", "Developer"], "optionLabels": ["Fundador", "Desarrollador"], "accept": "", "maxMB": 0, "hidden": false },
+      { "id": "fd_3", "key": "cv", "type": "file", "label": "Currículum", "placeholder": "", "required": false, "options": [], "optionLabels": [], "accept": "documents", "maxMB": 5, "hidden": false }
     ],
     "content": { "title": "Join the waitlist", "description": "…", "buttonLabel": "Join the waitlist", "successTitle": "You are on the list", "successMessage": "…", "confirmMessage": "…", "footnote": "" },
     "style": { "accent": "#0ea5e9", "background": "", "text": "", "radius": 12, "font": "system", "layout": "stacked" },
@@ -515,7 +632,9 @@ curl -s https://YOUR-SUPPORT-HOST/v1/forms/PROJECT_PUBLIC_KEY/waitlist \
 ```
 
 Send a choice's value from `options` (what `optionLabels` shows in that
-language is understood too). `locale` (or `Accept-Language`) sets the language of
+language is understood too), and a `multiselect`'s as a list. Don't draw a field
+with `hidden: true`; send its answer yourself. `kind: "survey"` is a
+[questionnaire](#questionnaires): `pending` is always `false`. `locale` (or `Accept-Language`) sets the language of
 errors and emails.
 
 - `GET /v1/forms/{pk}` (no key) is the project's first active form.
@@ -578,16 +697,20 @@ curl -s -OJ $HOST/v1/admin/lead-files/FILE_ID/download -H "authorization: Bearer
 
 | Route | What it does |
 |---|---|
-| `GET /v1/admin/lead-forms?project=` | Every form, with `stats` (`leads`, and `confirmed`: how many are subscribed), `path` and `pagePath`. |
-| `POST /v1/admin/lead-forms` | Create one, live at once. `preset`: `email` (default), `waitlist` or `detailed`; `key` must be unused (`409`). Makes its segment. |
+| `GET /v1/admin/lead-forms?project=` | Every form, with `kind` and `stats` (`leads`; `confirmed`: how many are subscribed; `responses`, for a questionnaire), `path` and `pagePath`. |
+| `POST /v1/admin/lead-forms` | Create one, live at once. `kind`: `signup` (default) or `survey`. `preset` (sign-up forms): `email` (default), `waitlist` or `detailed`; `key` must be unused (`409`). A sign-up form makes its segment. |
 | `GET /v1/admin/lead-forms/{id}` | One form. |
-| `PATCH /v1/admin/lead-forms/{id}` | Change `name`, `key`, `active`, `fields` (the full list), `content`, `style`, `settings` (merged), `locale` or `translations` (by language; `null` removes one). Templates and the sequence must exist; the confirmation template must use `{{confirmUrl}}`. |
+| `PATCH /v1/admin/lead-forms/{id}` | Change `name`, `key`, `kind`, `active`, `fields` (the full list), `content`, `style`, `settings` (merged), `locale` or `translations` (by language; `null` removes one). Templates and the sequence must exist; the confirmation template must use `{{confirmUrl}}`. |
 | `POST /v1/admin/lead-forms/{id}/translate` | AI-translate its words into `locales` (up to 8 at once); `overwrite: true` replaces words already translated. `501` without an AI provider. |
-| `DELETE /v1/admin/lead-forms/{id}` | Delete it. Its leads, their files and its segment stay. |
+| `DELETE /v1/admin/lead-forms/{id}` | Delete it. Its leads, their files and its segment stay; its responses go. |
+| `GET /v1/admin/lead-forms/{id}/responses` | A questionnaire's responses, newest first, and `total` (`offset`, `limit` up to 200, default 50). |
+| `GET /v1/admin/lead-forms/{id}/results` | What they add up to, field by field. |
+| `GET /v1/admin/lead-forms/{id}/responses.csv` | All of them as CSV. |
+| `DELETE /v1/admin/lead-forms/{id}/responses/{responseId}` | Delete one response. |
 | `GET /v1/admin/lead-files?project=&contact=` or `&form=` | Files sent through file fields, newest first (`before`, `limit` up to 200). |
 | `GET /v1/admin/lead-files/{id}/download` | The file, as an attachment. |
 | `DELETE /v1/admin/lead-files/{id}` | Delete a file for good. |
-| `GET /v1/forms/{pk}/{key}`, `POST` the same | Public: read the form, sign up. |
+| `GET /v1/forms/{pk}/{key}`, `POST` the same | Public: read the form, sign up or answer. |
 
 Invalid values answer `400` with every problem listed. The full schema is in the
 OpenAPI docs at `/_docs/scalar`.

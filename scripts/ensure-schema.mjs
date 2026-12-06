@@ -1358,6 +1358,8 @@ const SCHEMAS = {
       // Unique within the project (checked on write).
       key: { type: 'String' },
       name: { type: 'String' },
+      // signup (unset on older forms) | survey: a questionnaire, its answers kept as LeadFormResponse rows.
+      kind: { type: 'String' },
       active: { type: 'Boolean' },
       fields: { type: 'Array' },
       content: { type: 'Object' },
@@ -1375,6 +1377,24 @@ const SCHEMAS = {
     },
     indexes: {
       project_key: { _p_project: 1, key: 1 }
+    }
+  },
+  // One answered questionnaire (a LeadForm of kind survey): the answers by field key and the
+  // language the person used; no contact, address or IP. `clientId` (sent by an app, up to 100
+  // characters) keeps a retry from landing twice: one row per form and clientId, checked on write.
+  // At most 20,000 per form (shared/leadForms.ts LEAD_FORM_LIMITS.responses); deleted with its form.
+  LeadFormResponse: {
+    fields: {
+      project: { type: 'Pointer', targetClass: 'Project' },
+      form: { type: 'Pointer', targetClass: 'LeadForm' },
+      answers: { type: 'Object' },
+      locale: { type: 'String' },
+      clientId: { type: 'String' }
+    },
+    indexes: {
+      form_created: { _p_form: 1, _created_at: -1 },
+      form_client: { _p_form: 1, clientId: 1 },
+      project_1: { _p_project: 1 }
     }
   },
   // A file someone sent with a lead form, kept for the operator: in the bucket at
