@@ -40,7 +40,7 @@ describe('fields', () => {
     expect(validateLeadFields([{ type: 'select', label: 'Role', options: [] }]).errors[0]).toContain('at least one option')
     expect(validateLeadFields([{ type: 'select', label: 'Role', options: ['A', 'A', ' B '] }]).fields[1]!.options).toEqual(['A', 'B'])
     expect(validateLeadFields([{ type: 'date' }]).errors[0]).toContain('type is one of')
-    const many = Array.from({ length: 20 }, (_, i) => ({ type: 'text', key: `k${i}` }))
+    const many = Array.from({ length: LEAD_FORM_LIMITS.fields + 8 }, (_, i) => ({ type: 'text', key: `k${i}` }))
     expect(validateLeadFields(many).errors[0]).toContain(`at most ${LEAD_FORM_LIMITS.fields}`)
     expect(validateLeadFields(many).fields.length).toBe(LEAD_FORM_LIMITS.fields)
   })

@@ -24,7 +24,7 @@ taking sign-ups answers `404`, and the script draws nothing.
 
 ### Fields
 
-Up to 12, in order. A sign-up form always has exactly one email field;
+Up to 24, in order. A sign-up form always has exactly one email field;
 everything else is up to you, from a single email box to a longer form.
 
 | Type | Saved as | Notes |

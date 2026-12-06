@@ -16,7 +16,7 @@ import { safeHttpUrl } from './support'
 // embed's contract; the native app ports the limits by hand
 // (tests/leadFormsNativeParity.test.ts).
 
-export const LEAD_FORM_LIMITS = { forms: 50, fields: 12, options: 20, name: 80, label: 80, placeholder: 80, option: 60, title: 120, description: 400, button: 40, message: 300, tags: 10, text: 200, textarea: 500, radius: 32, files: 3, fileMB: 20, responses: 20000 } as const
+export const LEAD_FORM_LIMITS = { forms: 50, fields: 24, options: 20, name: 80, label: 80, placeholder: 80, option: 60, title: 120, description: 400, button: 40, message: 300, tags: 10, text: 200, textarea: 500, radius: 32, files: 3, fileMB: 20, responses: 20000 } as const
 /** What a form is for: sign-ups that become contacts, or a questionnaire whose answers are kept as responses. */
 export const LEAD_FORM_KINDS = ['signup', 'survey'] as const
 /** Languages a form can be translated into, besides the one it is written in. */

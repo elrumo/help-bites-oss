@@ -7,7 +7,7 @@ import Foundation
 /// (tests/leadFormsNativeParity.test.ts).
 enum LeadFormLimits {
   static let forms = 50
-  static let fields = 12
+  static let fields = 24
   static let options = 20
   static let name = 80
   static let label = 80

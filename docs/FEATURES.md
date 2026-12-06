@@ -631,7 +631,7 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
 **Lead forms and questionnaires** [FORMS.md](FORMS.md)
 
 - **Waitlists and interest forms.** As many forms per project as you need, from a
-  single email box on one row to up to 12 fields (name, text, number, website,
+  single email box on one row to up to 24 fields (name, text, number, website,
   phone, a choice, multiple choice, a checkbox, a file, hidden answers your site
   or app sends). Each answer is saved on the contact. Web and native.
 - **Questionnaires.** A form that collects answers without signing anyone up: each
