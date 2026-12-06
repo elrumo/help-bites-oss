@@ -115,7 +115,7 @@ export const DOCS: readonly DocPage[] = [
   {
     slug: 'forms',
     title: 'Lead forms',
-    description: 'Waitlists, "notify me" boxes and interest forms on your site, in your app or on a hosted page: every sign-up becomes a contact, with double opt-in, a welcome email and a sequence.',
+    description: 'Waitlists, "notify me" boxes, interest forms and questionnaires on your site, in your app or on a hosted page: every sign-up becomes a contact, with double opt-in, a welcome email and a sequence, and every questionnaire answer a response to add up.',
     group: 'Guides',
     file: 'FORMS.md'
   },
