@@ -89,7 +89,7 @@ private struct LeadFormTranslationSheet: View {
         VStack(alignment: .leading, spacing: 16) {
           Text("Leave a field empty to show the original, in \(ContentLocale.name(draft.locale)).").font(.lnMeta).foregroundStyle(Theme.textMuted)
           LegalPanel("Words") {
-            ForEach(LeadFormContent.keys.filter { !draft.content[word: $0.name].isEmpty && ($0.name != "confirmMessage" || draft.settings.doubleOptIn) }, id: \.name) { item in
+            ForEach(LeadFormContent.keys.filter { !draft.content[word: $0.name].isEmpty && ($0.name != "confirmMessage" || (draft.settings.doubleOptIn && !draft.isSurvey)) }, id: \.name) { item in
               OnboardingTextField(label: item.label, text: contentBinding(item.name), limit: item.limit, placeholder: draft.content[word: item.name], multiline: item.name == "description")
             }
           }
@@ -99,7 +99,7 @@ private struct LeadFormTranslationSheet: View {
               if field.hasPlaceholder && !field.placeholder.isEmpty {
                 OnboardingTextField(label: "Placeholder", text: fieldBinding(field.id, "placeholder"), limit: LeadFormLimits.placeholder, placeholder: field.placeholder)
               }
-              if field.type == "select" {
+              if field.hasOptions {
                 ForEach(Array(field.options.enumerated()), id: \.offset) { index, option in
                   OnboardingTextField(label: String(localized: "Option \(index + 1)"), text: optionBinding(field, index), limit: LeadFormLimits.option, placeholder: option)
                 }

@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// One lead form (web: projects/[id]/forms/[formId].vue): its fields, words and
+/// One lead form (web: projects/[id]/forms/[formId].vue): its kind, fields, words and
 /// look with a live preview beside it (in a sheet on iPhone), what happens after
-/// someone signs up, how to put it on a site or in an app, and the latest leads.
-/// Edits save together and take effect at once.
+/// someone signs up or answers, how to put it on a site or in an app, and the latest
+/// leads, or a questionnaire's responses. Edits save together and take effect at once.
 struct LeadFormScreen: View {
   let projectId: String
   let formId: String
@@ -100,9 +100,14 @@ struct LeadFormScreen: View {
 
   private func content(_ form: LeadForm, _ draft: Binding<LeadFormDraft>) -> some View {
     VStack(alignment: .leading, spacing: 16) {
+      let survey = draft.wrappedValue.isSurvey
       HStack(spacing: 8) {
         Tag(text: form.active ? "Live" : "Closed", tint: form.active ? Theme.success : Theme.textDimmed)
-        Text("\(form.stats.leads) \(form.stats.leads == 1 ? String(localized: "lead") : String(localized: "leads")) · \(form.stats.confirmed) on the list").font(.lnCaption).foregroundStyle(Theme.textMuted).monospacedDigit()
+        if form.isSurvey {
+          Text(responseCount(form.stats.responses ?? 0)).font(.lnCaption).foregroundStyle(Theme.textMuted).monospacedDigit()
+        } else {
+          Text("\(form.stats.leads) \(form.stats.leads == 1 ? String(localized: "lead") : String(localized: "leads")) · \(form.stats.confirmed) on the list").font(.lnCaption).foregroundStyle(Theme.textMuted).monospacedDigit()
+        }
         if dirty { Text("Unsaved changes").font(.lnCaption).foregroundStyle(Theme.warning) }
       }
       ErrorText(message: error)
@@ -112,7 +117,17 @@ struct LeadFormScreen: View {
         LabeledField(label: "Key", hint: LeadFormLimits.validKey(draft.wrappedValue.key) ? "Your site and app ask for the form by its key. Changing it moves its URL." : LeadFormLimits.keyRule) {
           TextField("waitlist", text: draft.key).textFieldStyle(.linear).font(.lnMono).textInputAutocapitalization(.never).autocorrectionDisabled()
         }
-        toggle("Taking sign-ups", "Off closes the form: sites and apps that load it show nothing.", isOn: draft.active)
+        LabeledField(label: "Kind", hint: LeadFormLimits.kinds.first { $0.id == draft.wrappedValue.kind }?.hint) {
+          Picker("Kind", selection: draft.kind) {
+            ForEach(LeadFormLimits.kinds, id: \.id) { Text($0.label).tag($0.id) }
+          }
+          .pickerStyle(.segmented).labelsHidden()
+        }
+        if let problem = draft.wrappedValue.kindProblem {
+          Label(problem, systemImage: "exclamationmark.triangle").font(.lnCaption).foregroundStyle(Theme.warning)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+        toggle(survey ? "Taking answers" : "Taking sign-ups", "Off closes the form: sites and apps that load it show nothing.", isOn: draft.active)
       }
 
       LeadFormLanguagesPanel(draft: draft, canTranslate: !dirty && busy == "") { locales, overwrite in try await translate(locales, overwrite) }
@@ -124,13 +139,14 @@ struct LeadFormScreen: View {
       ForEach(draft.fields) { $field in
         let index = draft.wrappedValue.fields.firstIndex { $0.id == field.id } ?? 0
         LeadFieldCard(
-          field: $field, index: index, count: draft.wrappedValue.fields.count,
+          field: $field, survey: survey, index: index, count: draft.wrappedValue.fields.count,
           move: { draft.wrappedValue.fields.move(index, by: $0) },
-          remove: field.type == "email" ? nil : { draft.wrappedValue.fields.removeAll { $0.id == field.id } }
+          // A sign-up form is for the address; a questionnaire's email is just an answer.
+          remove: field.type == "email" && !survey ? nil : { draft.wrappedValue.fields.removeAll { $0.id == field.id } }
         )
       }
       Menu {
-        ForEach(LeadFormLimits.fieldTypes.filter { $0.id != "email" && ($0.id != "name" || !draft.wrappedValue.fields.contains { $0.type == "name" }) }, id: \.id) { type in
+        ForEach(addableTypes(draft.wrappedValue), id: \.id) { type in
           Button { draft.wrappedValue.fields.append(.new(type.id, taken: draft.wrappedValue.fields.map(\.key))) } label: { Label(LocalizedStringKey(type.label), systemImage: type.systemImage) }
             .disabled(type.id == "file" && draft.wrappedValue.fields.filter { $0.type == "file" }.count >= LeadFormLimits.files)
         }
@@ -142,9 +158,9 @@ struct LeadFormScreen: View {
         OnboardingTextField(label: "Title", text: draft.content.title, limit: LeadFormLimits.title)
         OnboardingTextField(label: "Description", text: draft.content.description, limit: LeadFormLimits.description, multiline: true)
         OnboardingTextField(label: "Button", text: draft.content.buttonLabel, limit: LeadFormLimits.button)
-        OnboardingTextField(label: "After signing up", text: draft.content.successTitle, limit: LeadFormLimits.title)
+        OnboardingTextField(label: survey ? "After answering" : "After signing up", text: draft.content.successTitle, limit: LeadFormLimits.title)
         OnboardingTextField(label: "Thank-you message", text: draft.content.successMessage, limit: LeadFormLimits.message)
-        if draft.wrappedValue.settings.doubleOptIn {
+        if draft.wrappedValue.settings.doubleOptIn && !survey {
           OnboardingTextField(label: "While they confirm", text: draft.content.confirmMessage, limit: LeadFormLimits.message)
         }
         OnboardingTextField(label: "Small print", text: draft.content.footnote, limit: LeadFormLimits.message, placeholder: String(localized: "Optional: a privacy line"))
@@ -175,24 +191,14 @@ struct LeadFormScreen: View {
         }
       }
 
-      LegalPanel("After someone signs up") {
-        Text("They become a contact, get the tags below and join this form's segment.").font(.lnCaption).foregroundStyle(Theme.textMuted)
-        toggle("Ask them to confirm their email", "They get an email with a link and are pending until they click it. The welcome email and the sequence wait for that.", isOn: draft.settings.doubleOptIn)
-        if draft.wrappedValue.settings.doubleOptIn {
-          picker("Confirmation email", "A template with a {{confirmUrl}} button.", none: "HelpBites' own", selection: draft.settings.confirmTemplate, items: templates.map { (id: $0.ref, title: $0.title) })
+      if survey {
+        LegalPanel("After someone answers") {
+          Text("Their answers are kept as one response, without a contact, IP address or user agent. A retry with the same clientId counts once.").font(.lnCaption).foregroundStyle(Theme.textMuted)
+          redirectField(draft)
         }
-        picker("Welcome email", "Sent once, when they are on the list.", none: "None", selection: draft.settings.welcomeTemplate, items: templates.map { (id: $0.ref, title: $0.title) })
-        picker("Start a sequence", "A draft or paused sequence holds them at the first step until you activate it.", none: "None", selection: draft.settings.sequence, items: sequences.map { (id: $0.id, title: $0.status == "active" ? $0.name : "\($0.name) (\($0.status))") })
-        LabeledField(label: "Tags", hint: "Comma-separated. Added to everyone who signs up.") {
-          TextField("waitlist", text: Binding(
-            get: { draft.wrappedValue.settings.tags.joined(separator: ", ") },
-            set: { draft.wrappedValue.settings.tags = Array($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(LeadFormLimits.tags)) }
-          ))
-          .textFieldStyle(.linear).textInputAutocapitalization(.never).autocorrectionDisabled()
-        }
-        LabeledField(label: "Then send them to", hint: "For a plain HTML form, the hosted page and the confirmation link. Empty shows a thank-you page.") {
-          TextField("https://", text: draft.settings.redirectUrl).textFieldStyle(.linear).font(.lnMono).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-        }
+        .transition(.opacity)
+      } else {
+        signupSettings(draft).transition(.opacity)
       }
 
       LegalPanel("Put it on your site or in your app") {
@@ -205,18 +211,35 @@ struct LeadFormScreen: View {
         CodeBlock(code: snippet(install))
       }
 
-      LegalPanel("Latest leads") {
-        if leads.isEmpty { Text("Nobody has signed up yet.").font(.lnMeta).foregroundStyle(Theme.textMuted) }
-        ForEach(leads) { contact in
-          let status = SubscriptionStatus.of(contact.subscription)
-          HStack(spacing: 8) {
-            Text(contact.displayName).font(.lnRow).foregroundStyle(Theme.textHighlighted).lineLimit(1)
-            Spacer(minLength: 8)
-            Tag(text: status.label, tint: status.tint)
-            Text(DateText.short(contact.createdAt)).font(.lnCaption).foregroundStyle(Theme.textMuted)
+      if survey {
+        LegalPanel("Responses") {
+          if form.isSurvey {
+            Text(responseCount(form.stats.responses ?? 0)).font(.lnRow).foregroundStyle(Theme.textHighlighted).monospacedDigit()
+            NavigationLink { LeadFormResponsesScreen(projectId: projectId, form: form) } label: {
+              Label("Results and responses", systemImage: "chart.bar.xaxis")
+            }
+            .buttonStyle(.lnSecondaryCompact)
+          } else {
+            Text("Save to make this a questionnaire; its responses show here.").font(.lnMeta).foregroundStyle(Theme.textMuted)
           }
+          Text("A tally per question, every response newest first, and a CSV of them all.").font(.lnCaption).foregroundStyle(Theme.textMuted)
         }
-        Text("They are contacts like everyone else: filter People by this form's segment to see them all.").font(.lnCaption).foregroundStyle(Theme.textMuted)
+        .transition(.opacity)
+      } else {
+        LegalPanel("Latest leads") {
+          if leads.isEmpty { Text("Nobody has signed up yet.").font(.lnMeta).foregroundStyle(Theme.textMuted) }
+          ForEach(leads) { contact in
+            let status = SubscriptionStatus.of(contact.subscription)
+            HStack(spacing: 8) {
+              Text(contact.displayName).font(.lnRow).foregroundStyle(Theme.textHighlighted).lineLimit(1)
+              Spacer(minLength: 8)
+              Tag(text: status.label, tint: status.tint)
+              Text(DateText.short(contact.createdAt)).font(.lnCaption).foregroundStyle(Theme.textMuted)
+            }
+          }
+          Text("They are contacts like everyone else: filter People by this form's segment to see them all.").font(.lnCaption).foregroundStyle(Theme.textMuted)
+        }
+        .transition(.opacity)
       }
 
       if form.fields.contains(where: { $0.type == "file" }) {
@@ -225,6 +248,44 @@ struct LeadFormScreen: View {
           Text("Kept privately: only your team can download them. Erasing a person deletes their files.").font(.lnCaption).foregroundStyle(Theme.textMuted)
         }
       }
+    }
+    .animation(.snappy, value: draft.wrappedValue.kind)
+    .animation(.snappy, value: draft.wrappedValue.fields.map(\.id))
+  }
+
+  /// What "Add field" offers: a questionnaire takes no name or file field, and may add the email back.
+  private func addableTypes(_ draft: LeadFormDraft) -> [(id: String, label: String, systemImage: String)] {
+    LeadFormLimits.fieldTypes.filter { type in
+      if draft.isSurvey && LeadFormLimits.surveyRefusedTypes.contains(type.id) { return false }
+      if type.id == "email" { return draft.isSurvey && !draft.fields.contains { $0.type == "email" } }
+      return type.id != "name" || !draft.fields.contains { $0.type == "name" }
+    }
+  }
+
+  /// Double opt-in, the emails, the sequence and the tags: sign-up forms only.
+  private func signupSettings(_ draft: Binding<LeadFormDraft>) -> some View {
+    LegalPanel("After someone signs up") {
+      Text("They become a contact, get the tags below and join this form's segment.").font(.lnCaption).foregroundStyle(Theme.textMuted)
+      toggle("Ask them to confirm their email", "They get an email with a link and are pending until they click it. The welcome email and the sequence wait for that.", isOn: draft.settings.doubleOptIn)
+      if draft.wrappedValue.settings.doubleOptIn {
+        picker("Confirmation email", "A template with a {{confirmUrl}} button.", none: "HelpBites' own", selection: draft.settings.confirmTemplate, items: templates.map { (id: $0.ref, title: $0.title) })
+      }
+      picker("Welcome email", "Sent once, when they are on the list.", none: "None", selection: draft.settings.welcomeTemplate, items: templates.map { (id: $0.ref, title: $0.title) })
+      picker("Start a sequence", "A draft or paused sequence holds them at the first step until you activate it.", none: "None", selection: draft.settings.sequence, items: sequences.map { (id: $0.id, title: $0.status == "active" ? $0.name : "\($0.name) (\($0.status))") })
+      LabeledField(label: "Tags", hint: "Comma-separated. Added to everyone who signs up.") {
+        TextField("waitlist", text: Binding(
+          get: { draft.wrappedValue.settings.tags.joined(separator: ", ") },
+          set: { draft.wrappedValue.settings.tags = Array($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(LeadFormLimits.tags)) }
+        ))
+        .textFieldStyle(.linear).textInputAutocapitalization(.never).autocorrectionDisabled()
+      }
+      redirectField(draft)
+    }
+  }
+
+  private func redirectField(_ draft: Binding<LeadFormDraft>) -> some View {
+    LabeledField(label: "Then send them to", hint: "For a plain HTML form, the hosted page and the confirmation link. Empty shows a thank-you page.") {
+      TextField("https://", text: draft.settings.redirectUrl).textFieldStyle(.linear).font(.lnMono).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
     }
   }
 
@@ -278,11 +339,14 @@ struct LeadFormScreen: View {
       let inputs = (saved?.fields ?? []).map { f -> String in
         let required = f.required ? " required" : ""
         let hint = f.placeholder.isEmpty ? f.label : f.placeholder
+        if f.hidden { return "  <input type=\"hidden\" name=\"\(f.key)\" value=\"\">" }
         switch f.type {
         case "file": return "  <input type=\"file\" name=\"\(f.key)\" accept=\"\(Self.accept[f.accept] ?? Self.accept["any"]!)\"\(required)>"
         case "checkbox": return "  <label><input type=\"checkbox\" name=\"\(f.key)\"\(required)> \(f.label)</label>"
         case "textarea": return "  <textarea name=\"\(f.key)\" placeholder=\"\(hint)\"\(required)></textarea>"
         case "select": return "  <select name=\"\(f.key)\"\(required)>\n    <option value=\"\">\(f.label)</option>\n" + f.options.map { "    <option>\($0)</option>" }.joined(separator: "\n") + "\n  </select>"
+        // Several boxes under one name: the form sends it once per ticked option.
+        case "multiselect": return "  <fieldset>\n    <legend>\(f.label)</legend>\n" + f.options.map { "    <label><input type=\"checkbox\" name=\"\(f.key)\" value=\"\($0)\"> \($0)</label>" }.joined(separator: "\n") + "\n  </fieldset>"
         default: return "  <input type=\"\(["email": "email", "number": "number", "url": "url", "phone": "tel"][f.type] ?? "text")\" name=\"\(f.key)\" placeholder=\"\(hint)\"\(required)>"
         }
       }
@@ -302,7 +366,7 @@ struct LeadFormScreen: View {
           case "email": "-F 'email=ada@example.com'"
           case "name": "-F 'name=Ada Lovelace'"
           case "checkbox": "-F '\(f.key)=true'"
-          case "select": "-F '\(f.key)=\(f.options.first ?? "")'"
+          case "select", "multiselect": "-F '\(f.key)=\(f.options.first ?? "")'"
           default: "-F '\(f.key)=…'"
           }
         }
@@ -315,6 +379,7 @@ struct LeadFormScreen: View {
         case "checkbox": "true"
         case "number": "3"
         case "select": "\"\(f.options.first ?? "")\""
+        case "multiselect": "[" + f.options.prefix(2).map { "\"\($0)\"" }.joined(separator: ",") + "]"
         default: "\"…\""
         }
         return "\"\(f.key)\":\(value)"
@@ -335,7 +400,7 @@ struct LeadFormScreen: View {
   private func load() async {
     loading = true
     do {
-      let response: LeadFormResponse = try await session.get("/v1/admin/lead-forms/\(formId)")
+      let response: LeadFormEnvelope = try await session.get("/v1/admin/lead-forms/\(formId)")
       apply(response.form)
       error = ""
     } catch {
@@ -355,6 +420,7 @@ struct LeadFormScreen: View {
     body.key = body.key.trimmingCharacters(in: .whitespaces).lowercased()
     if body.name.isEmpty { error = String(localized: "Give the form a name."); return }
     if !LeadFormLimits.validKey(body.key) { error = LeadFormLimits.keyRule; return }
+    if let problem = body.kindProblem { error = problem; return }
     if let bad = body.fields.first(where: { !["email", "name"].contains($0.type) && !LeadFormLimits.validFieldKey($0.key) }) {
       error = String(localized: "“\(bad.label)” is saved as “\(bad.key)”: use letters, digits and _, starting with a letter, and not a reserved name.")
       return
@@ -363,7 +429,7 @@ struct LeadFormScreen: View {
     error = ""
     defer { busy = "" }
     do {
-      let response: LeadFormResponse = try await session.send("/v1/admin/lead-forms/\(formId)", method: "PATCH", body: body)
+      let response: LeadFormEnvelope = try await session.send("/v1/admin/lead-forms/\(formId)", method: "PATCH", body: body)
       apply(response.form)
     } catch {
       self.error = error.localizedDescription
@@ -373,7 +439,7 @@ struct LeadFormScreen: View {
   /// The server translates the saved form; the panel only offers it when nothing waits to be saved.
   private func translate(_ locales: [String], _ overwrite: Bool) async throws {
     struct Body: Encodable, Sendable { let locales: [String]; let overwrite: Bool }
-    let response: LeadFormResponse = try await session.send("/v1/admin/lead-forms/\(formId)/translate", body: Body(locales: locales, overwrite: overwrite))
+    let response: LeadFormEnvelope = try await session.send("/v1/admin/lead-forms/\(formId)/translate", body: Body(locales: locales, overwrite: overwrite))
     apply(response.form)
   }
 
@@ -392,6 +458,8 @@ struct LeadFormScreen: View {
 /// One field: what it asks, where the answer is saved, and whether it must be filled in.
 private struct LeadFieldCard: View {
   @Binding var field: LeadFormField
+  /// A questionnaire saves answers as a response; a sign-up form on the contact.
+  let survey: Bool
   let index: Int
   let count: Int
   let move: (Int) -> Void
@@ -406,12 +474,12 @@ private struct LeadFieldCard: View {
         OnboardingTextField(label: "Placeholder", text: $field.placeholder, limit: LeadFormLimits.placeholder)
       }
       if field.type != "email" && field.type != "name" {
-        LabeledField(label: "Saved as", hint: !LeadFormLimits.validFieldKey(field.key) ? "Letters, digits and _, starting with a letter; not a reserved name." : field.type == "file" ? "The name the file is sent under. Files are kept privately for your team, not as an attribute." : "The contact attribute the answer goes in.") {
+        LabeledField(label: "Saved as", hint: !LeadFormLimits.validFieldKey(field.key) ? "Letters, digits and _, starting with a letter; not a reserved name." : field.type == "file" ? "The name the file is sent under. Files are kept privately for your team, not as an attribute." : survey ? "The key the answer is kept under in each response." : "The contact attribute the answer goes in.") {
           TextField("company", text: $field.key).textFieldStyle(.linear).font(.lnMono).textInputAutocapitalization(.never).autocorrectionDisabled()
         }
       }
-      if field.type == "select" {
-        LabeledField(label: "Options", hint: "Comma-separated, up to \(LeadFormLimits.options).") {
+      if field.hasOptions {
+        LabeledField(label: "Options", hint: field.type == "multiselect" ? "Comma-separated, up to \(LeadFormLimits.options). People pick any number of them." : "Comma-separated, up to \(LeadFormLimits.options).") {
           TextField("Founder, Developer, Other", text: Binding(
             get: { field.options.joined(separator: ", ") },
             set: { field.options = Array($0.split(separator: ",").map { String($0.trimmingCharacters(in: .whitespaces).prefix(LeadFormLimits.option)) }.filter { !$0.isEmpty }.prefix(LeadFormLimits.options)) }
@@ -430,10 +498,22 @@ private struct LeadFieldCard: View {
           Text("Largest file: \(field.maxMB) MB").font(.lnRow).foregroundStyle(Theme.text).monospacedDigit()
         }
       }
-      if field.type != "email" {
-        Toggle(field.type == "checkbox" ? "Must be ticked" : "Required", isOn: $field.required).toggleStyle(.switch).tint(Theme.accent).font(.lnRow)
+      // A sign-up form's email is what it is for: always shown, always required. A file is the visitor's to pick.
+      if LeadFormLimits.canHide(field.type, survey: survey) || field.hidden {
+        Toggle(isOn: Binding(get: { field.hidden }, set: { field.hidden = $0; if $0 { field.required = false } })) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Hidden").font(.lnRow).foregroundStyle(Theme.text)
+            Text("Not drawn. Its answer comes from your page's or app's values, such as the app version.").font(.lnCaption).foregroundStyle(Theme.textMuted)
+          }
+        }
+        .toggleStyle(.switch).tint(Theme.accent)
+      }
+      if (field.type != "email" || survey) && !field.hidden {
+        Toggle(field.type == "checkbox" ? "Must be ticked" : field.type == "multiselect" ? "Pick at least one" : "Required", isOn: $field.required).toggleStyle(.switch).tint(Theme.accent).font(.lnRow)
+          .transition(.opacity)
       }
     })
+    .animation(.snappy, value: field.hidden)
   }
 }
 
@@ -446,7 +526,9 @@ struct LeadFormPreview: View {
   @State private var language = ""
 
   var body: some View {
-    let words = draft.translations[language].map { $0.localized(content: draft.content, fields: draft.fields) } ?? (content: draft.content, fields: draft.fields)
+    let localized = draft.translations[language].map { $0.localized(content: draft.content, fields: draft.fields) } ?? (content: draft.content, fields: draft.fields)
+    // Hidden fields are filled in by the page or app, never drawn.
+    let words = (content: localized.content, fields: localized.fields.filter { !$0.hidden })
     let accent = draft.style.accent.isEmpty ? (projectAccent ?? "") : draft.style.accent
     let tint = Color(hexString: accent) ?? Theme.accent
     let radius = CGFloat(draft.style.radius)
@@ -466,7 +548,7 @@ struct LeadFormPreview: View {
       VStack(alignment: .leading, spacing: 12) {
         if done {
           Label(words.content.successTitle, systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Theme.textHighlighted)
-          Text(draft.settings.doubleOptIn ? words.content.confirmMessage : words.content.successMessage).foregroundStyle(Theme.textMuted)
+          Text(draft.settings.doubleOptIn && !draft.isSurvey ? words.content.confirmMessage : words.content.successMessage).foregroundStyle(Theme.textMuted)
         } else {
           if !words.content.title.isEmpty { Text(words.content.title).font(.title3.weight(.semibold)).foregroundStyle(Theme.textHighlighted) }
           if !words.content.description.isEmpty { Text(words.content.description).font(.callout).foregroundStyle(Theme.textMuted) }
@@ -478,6 +560,16 @@ struct LeadFormPreview: View {
             ForEach(words.fields) { field in
               if field.type == "checkbox" {
                 Label(field.label, systemImage: "square").font(.callout).foregroundStyle(Theme.text)
+              } else if field.type == "multiselect" {
+                VStack(alignment: .leading, spacing: 6) {
+                  Text(field.label + (field.required ? "" : String(localized: " (optional)"))).font(.caption.weight(.medium)).foregroundStyle(Theme.textToned)
+                  FlowLayout(spacing: 6) {
+                    ForEach(field.options, id: \.self) { option in
+                      Text(option).font(.callout).foregroundStyle(Theme.text).padding(.horizontal, 12).padding(.vertical, 6)
+                        .overlay(Capsule().strokeBorder(Theme.border))
+                    }
+                  }
+                }
               } else {
                 VStack(alignment: .leading, spacing: 4) {
                   if draft.style.layout != "inline" { Text(field.label + (field.required ? "" : String(localized: " (optional)"))).font(.caption.weight(.medium)).foregroundStyle(Theme.textToned) }

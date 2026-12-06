@@ -2,8 +2,8 @@ import Foundation
 
 // The shapes of /v1/admin/lead-forms and /v1/admin/lead-files (shared/leadForms.ts, server/utils/leadForms.ts).
 
-/// `LEAD_FORM_LIMITS`, `LEAD_FORM_KEY`, `LEAD_FIELD_TYPES`, `LEAD_FILE_KINDS`, `LEAD_FORM_FONTS`, `LEAD_FORM_LAYOUTS`,
-/// `LEAD_FORM_PRESETS` and `RESERVED_FIELD_KEYS` from shared/leadForms.ts, ported by hand
+/// `LEAD_FORM_LIMITS`, `LEAD_FORM_KEY`, `LEAD_FORM_KINDS`, `LEAD_FIELD_TYPES`, `LEAD_FILE_KINDS`, `LEAD_FORM_FONTS`,
+/// `LEAD_FORM_LAYOUTS`, `LEAD_FORM_PRESETS` and `RESERVED_FIELD_KEYS` from shared/leadForms.ts, ported by hand
 /// (tests/leadFormsNativeParity.test.ts).
 enum LeadFormLimits {
   static let forms = 50
@@ -24,6 +24,8 @@ enum LeadFormLimits {
   /// File fields per form, and the largest file one may take (MB).
   static let files = 3
   static let fileMB = 20
+  /// Responses a questionnaire keeps; past them the server answers 402.
+  static let responses = 20000
   /// A form's key: lowercase letters, digits and dashes.
   static let key = "^[a-z0-9][a-z0-9-]{0,39}$"
   /// An attribute key (`ATTRIBUTE_KEY_RE` in shared/contacts.ts): where a field's answer is saved.
@@ -32,8 +34,21 @@ enum LeadFormLimits {
   static let fieldTypes: [(id: String, label: String, systemImage: String)] = [
     ("email", "Email", "at"), ("name", "Name", "person"), ("text", "Short text", "textformat"), ("textarea", "Long text", "text.alignleft"),
     ("number", "Number", "number"), ("url", "Website", "link"), ("phone", "Phone", "phone"), ("select", "Choice", "list.bullet"), ("checkbox", "Checkbox", "checkmark.square"),
-    ("file", "File upload", "paperclip")
+    ("file", "File upload", "paperclip"), ("multiselect", "Multiple choice", "checklist")
   ]
+  /// A sign-up form makes contacts; a questionnaire keeps anonymous responses to tally.
+  static let kinds: [(id: String, label: String, hint: String)] = [
+    ("signup", String(localized: "Sign-up form"), String(localized: "People leave their email and become contacts: a waitlist, a \"notify me\" box or an interest form.")),
+    ("survey", String(localized: "Questionnaire"), String(localized: "Anonymous questions, such as a beta survey. Answers are kept as responses to tally, not contacts."))
+  ]
+  /// Field types a questionnaire refuses: it makes no contact and keeps no files.
+  static let surveyRefusedTypes = ["name", "file"]
+  /// Field types that can't be hidden: a file is the visitor's to pick, and a sign-up's address theirs to type.
+  static let signupUnhideableTypes = ["email", "file"]
+  static let surveyUnhideableTypes = ["file"]
+  static func canHide(_ type: String, survey: Bool) -> Bool { !(survey ? surveyUnhideableTypes : signupUnhideableTypes).contains(type) }
+  /// Field types whose answer is one or more of their options.
+  static let optionTypes = ["select", "multiselect"]
   /// What a file field takes; the server checks each file's bytes.
   static let fileKinds: [(id: String, label: String, hint: String)] = [
     ("images", String(localized: "Pictures"), String(localized: "PNG, JPEG, GIF or WebP.")),
@@ -73,14 +88,17 @@ struct LeadFormField: Codable, Identifiable, Equatable, Sendable {
   var label: String
   var placeholder = ""
   var required = false
-  /// `select` only.
+  /// `select` and `multiselect` only.
   var options: [String] = []
   /// `file` only ('' and 0 otherwise): images, documents or any; the largest file in MB.
   var accept = ""
   var maxMB = 0
+  /// Not drawn: its answer comes from the embed's values or the API (an app version, say). Never required.
+  var hidden = false
 
   /// A field a translation or a site has nothing to put in the placeholder of.
-  var hasPlaceholder: Bool { !["checkbox", "select", "file"].contains(type) }
+  var hasPlaceholder: Bool { !["checkbox", "select", "multiselect", "file"].contains(type) }
+  var hasOptions: Bool { LeadFormLimits.optionTypes.contains(type) }
 
   /// A new field, its key made from its label (the server keeps ids that match `/^[\w-]{1,40}$/`).
   static func new(_ type: String, taken: [String]) -> LeadFormField {
@@ -88,7 +106,24 @@ struct LeadFormField: Codable, Identifiable, Equatable, Sendable {
     var key = type == "name" ? "name" : LeadFormLimits.fieldKey(from: label)
     var n = 2
     while taken.contains(key) { key = "\(LeadFormLimits.fieldKey(from: label).prefix(36))_\(n)"; n += 1 }
-    return LeadFormField(id: "fd_" + UUID().uuidString.prefix(13).lowercased(), key: key, type: type, label: label, options: type == "select" ? ["Option A", "Option B"] : [], accept: type == "file" ? "any" : "", maxMB: type == "file" ? 10 : 0)
+    return LeadFormField(id: "fd_" + UUID().uuidString.prefix(13).lowercased(), key: key, type: type, label: label, options: LeadFormLimits.optionTypes.contains(type) ? ["Option A", "Option B"] : [], accept: type == "file" ? "any" : "", maxMB: type == "file" ? 10 : 0)
+  }
+}
+
+extension LeadFormField {
+  /// Servers before questionnaires send no `hidden`.
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(String.self, forKey: .id)
+    key = try c.decode(String.self, forKey: .key)
+    type = try c.decode(String.self, forKey: .type)
+    label = try c.decode(String.self, forKey: .label)
+    placeholder = try c.decodeIfPresent(String.self, forKey: .placeholder) ?? ""
+    required = try c.decodeIfPresent(Bool.self, forKey: .required) ?? false
+    options = try c.decodeIfPresent([String].self, forKey: .options) ?? []
+    accept = try c.decodeIfPresent(String.self, forKey: .accept) ?? ""
+    maxMB = try c.decodeIfPresent(Int.self, forKey: .maxMB) ?? 0
+    hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
   }
 }
 
@@ -180,7 +215,7 @@ struct LeadFormTranslation: Codable, Equatable, Sendable {
       // A field without a label shows its default one, which needs a translation too.
       count(field.label.isEmpty ? LeadFormLimits.typeLabel(field.type) : field.label, words?.label)
       if field.hasPlaceholder { count(field.placeholder, words?.placeholder) }
-      if field.type == "select" { for (i, option) in field.options.enumerated() { count(option, words?.options[safe: i]) } }
+      if field.hasOptions { for (i, option) in field.options.enumerated() { count(option, words?.options[safe: i]) } }
     }
     return (filled, total)
   }
@@ -226,10 +261,16 @@ struct LeadFormSettings: Codable, Equatable, Sendable {
   var redirectUrl: String
 }
 
-struct LeadFormStats: Codable, Equatable, Sendable { let leads, confirmed: Int }
+struct LeadFormStats: Codable, Equatable, Sendable {
+  let leads, confirmed: Int
+  /// A questionnaire's responses; nil from servers before questionnaires.
+  let responses: Int?
+}
 
 struct LeadForm: Codable, Identifiable, Equatable, Sendable {
   let id, projectId, key, name: String
+  /// signup or survey; servers before questionnaires send none, which is signup.
+  let kind: String?
   let active: Bool
   let fields: [LeadFormField]
   let content: LeadFormContent
@@ -244,11 +285,15 @@ struct LeadForm: Codable, Identifiable, Equatable, Sendable {
   /// `/v1/forms/<pk>/<key>` and `/f/<pk>/<key>` on this server.
   let path, pagePath: String
   let createdAt, updatedAt: String?
+
+  var isSurvey: Bool { kind == "survey" }
 }
 
 /// What the editor changes and PATCH takes.
 struct LeadFormDraft: Encodable, Equatable, Sendable {
   var name, key: String
+  /// signup or survey; the rules below are checked against it.
+  var kind: String
   var active: Bool
   var fields: [LeadFormField]
   var content: LeadFormContent
@@ -260,17 +305,33 @@ struct LeadFormDraft: Encodable, Equatable, Sendable {
   private let savedLanguages: [String]
 
   init(_ form: LeadForm) {
-    name = form.name; key = form.key; active = form.active; fields = form.fields
+    name = form.name; key = form.key; kind = form.kind ?? "signup"; active = form.active; fields = form.fields
     content = form.content; style = form.style; settings = form.settings
     locale = form.locale; translations = form.translations; savedLanguages = form.translations.keys.sorted()
   }
 
-  enum CodingKeys: String, CodingKey { case name, key, active, fields, content, style, settings, locale, translations }
+  var isSurvey: Bool { kind == "survey" }
+
+  /// What the server would refuse for this kind (`validateLeadFields`), in the editor's words; nil when it saves.
+  var kindProblem: String? {
+    if isSurvey, let bad = fields.first(where: { LeadFormLimits.surveyRefusedTypes.contains($0.type) }) {
+      let type = String(localized: String.LocalizationValue(LeadFormLimits.typeLabel(bad.type)))
+      return String(localized: "A questionnaire can't have a \(type) field: remove “\(bad.label)” first.")
+    }
+    if isSurvey, !fields.contains(where: { !$0.hidden }) { return String(localized: "A questionnaire needs at least one field people can see.") }
+    if let bad = fields.first(where: { $0.hidden && !LeadFormLimits.canHide($0.type, survey: isSurvey) }) {
+      return String(localized: "“\(bad.label)” can't be hidden: people fill it in themselves.")
+    }
+    return nil
+  }
+
+  enum CodingKeys: String, CodingKey { case name, key, kind, active, fields, content, style, settings, locale, translations }
 
   func encode(to encoder: Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
     try c.encode(name, forKey: .name)
     try c.encode(key, forKey: .key)
+    try c.encode(kind, forKey: .kind)
     try c.encode(active, forKey: .active)
     try c.encode(fields, forKey: .fields)
     try c.encode(content, forKey: .content)
@@ -296,8 +357,68 @@ struct LeadFile: Decodable, Identifiable, Equatable, Sendable {
 
 struct LeadFilesResponse: Decodable, Sendable { let files: [LeadFile] }
 
-struct LeadFormResponse: Decodable, Sendable { let form: LeadForm }
+struct LeadFormEnvelope: Decodable, Sendable { let form: LeadForm }
 struct LeadFormsResponse: Decodable, Sendable { let forms: [LeadForm] }
+
+/// One answer to a questionnaire (`LeadFormResponse`): answers by field key, a string, number, boolean or list of options.
+struct LeadFormResponse: Decodable, Identifiable, Equatable, Sendable {
+  let id, formId: String
+  let answers: [String: JSONValue]
+  let locale: String
+  let createdAt: String?
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(String.self, forKey: .id)
+    formId = try c.decodeIfPresent(String.self, forKey: .formId) ?? ""
+    answers = try c.decodeIfPresent([String: JSONValue].self, forKey: .answers) ?? [:]
+    locale = try c.decodeIfPresent(String.self, forKey: .locale) ?? ""
+    createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
+  }
+  private enum CodingKeys: String, CodingKey { case id, formId, answers, locale, createdAt }
+}
+
+/// `GET /v1/admin/lead-forms/{id}/responses`: one page, newest first.
+struct LeadFormResponsesPage: Decodable, Sendable { let responses: [LeadFormResponse]; let total: Int }
+
+/// `GET /v1/admin/lead-forms/{id}/results` (`LeadFormResults`): a tally per field over every response.
+struct LeadFormResults: Decodable, Equatable, Sendable {
+  struct Stats: Decodable, Equatable, Sendable { let min, max, mean, median: Double }
+  struct Value: Decodable, Equatable, Sendable { let value: Double; let count: Int }
+  struct Field: Decodable, Identifiable, Equatable, Sendable {
+    let id, key, type, label: String
+    let answered: Int
+    /// select and multiselect: per option value, every option listed; checkbox: "true" and "false".
+    let counts: [String: Int]?
+    /// number only.
+    let stats: Stats?
+    /// number only: the most common values, most common first.
+    let values: [Value]?
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      key = try c.decode(String.self, forKey: .key)
+      id = try c.decodeIfPresent(String.self, forKey: .id) ?? key
+      type = try c.decodeIfPresent(String.self, forKey: .type) ?? "text"
+      label = try c.decodeIfPresent(String.self, forKey: .label) ?? key
+      answered = try c.decodeIfPresent(Int.self, forKey: .answered) ?? 0
+      counts = try? c.decodeIfPresent([String: Int].self, forKey: .counts)
+      stats = try? c.decodeIfPresent(Stats.self, forKey: .stats)
+      values = try? c.decodeIfPresent([Value].self, forKey: .values)
+    }
+    private enum CodingKeys: String, CodingKey { case id, key, type, label, answered, counts, stats, values }
+  }
+
+  let total: Int
+  let fields: [Field]
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    total = try c.decodeIfPresent(Int.self, forKey: .total) ?? 0
+    fields = try c.decodeIfPresent([Field].self, forKey: .fields) ?? []
+  }
+  private enum CodingKeys: String, CodingKey { case total, fields }
+}
 
 private extension Array {
   subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }

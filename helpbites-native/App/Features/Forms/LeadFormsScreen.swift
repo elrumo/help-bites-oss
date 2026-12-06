@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A project's lead forms (web: projects/[id]/forms/index.vue): the list with how
-/// many people each brought in, and the sheet that starts one from a preset and
-/// opens it in the editor.
+/// many people (or responses) each brought in, and the sheet that starts a sign-up
+/// form from a preset, or a questionnaire, and opens it in the editor.
 struct LeadFormsScreen: View {
   let projectId: String
   @Environment(SessionStore.self) private var session
@@ -20,6 +20,8 @@ struct LeadFormsScreen: View {
         VStack(alignment: .leading, spacing: 4) {
           Text("Lead forms").font(.lnHeading).foregroundStyle(Theme.textHighlighted)
           Text("Collect people before you launch: a waitlist, a \"notify me\" box or an interest form. Everyone who signs up becomes a contact, lands in the form's own segment and can get a welcome email and a sequence.")
+            .font(.lnMeta).foregroundStyle(Theme.textMuted)
+          Text("Or ask questions: a questionnaire keeps anonymous responses and tallies them, without making contacts.")
             .font(.lnMeta).foregroundStyle(Theme.textMuted)
         }
         ErrorText(message: error)
@@ -70,8 +72,13 @@ struct LeadFormsScreen: View {
           Text(form.key).font(.lnMono).foregroundStyle(Theme.textMuted).lineLimit(1)
           HStack(spacing: 6) {
             Tag(text: form.active ? "Live" : "Closed", tint: form.active ? Theme.success : Theme.textDimmed)
-            Text("\(form.stats.leads) \(form.stats.leads == 1 ? String(localized: "lead") : String(localized: "leads"))").font(.lnCaption).foregroundStyle(Theme.textMuted).monospacedDigit()
-            if form.settings.doubleOptIn { Text("\(form.stats.confirmed) on the list").font(.lnCaption).foregroundStyle(Theme.textDimmed).monospacedDigit() }
+            if form.isSurvey {
+              Tag(text: "Questionnaire")
+              Text(responseCount(form.stats.responses ?? 0)).font(.lnCaption).foregroundStyle(Theme.textMuted).monospacedDigit()
+            } else {
+              Text("\(form.stats.leads) \(form.stats.leads == 1 ? String(localized: "lead") : String(localized: "leads"))").font(.lnCaption).foregroundStyle(Theme.textMuted).monospacedDigit()
+              if form.settings.doubleOptIn { Text("\(form.stats.confirmed) on the list").font(.lnCaption).foregroundStyle(Theme.textDimmed).monospacedDigit() }
+            }
           }
           .padding(.top, 4)
         }
@@ -103,6 +110,7 @@ private struct NewLeadFormSheet: View {
   let onCreate: (LeadForm) -> Void
   @Environment(SessionStore.self) private var session
   @Environment(\.dismiss) private var dismiss
+  @State private var kind = "signup"
   @State private var preset = "email"
   @State private var name = ""
   @State private var key = ""
@@ -113,29 +121,21 @@ private struct NewLeadFormSheet: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          Text("Start from a single email box, a waitlist or a longer form. You can change every field later.").font(.lnMeta).foregroundStyle(Theme.textMuted)
-          VStack(spacing: 8) {
-            ForEach(LeadFormLimits.presets, id: \.id) { option in
-              Button { preset = option.id } label: {
-                HStack(spacing: 10) {
-                  Image(systemName: preset == option.id ? "largecircle.fill.circle" : "circle").foregroundStyle(preset == option.id ? Theme.accent : Theme.textDimmed)
-                  VStack(alignment: .leading, spacing: 2) {
-                    Text(option.label).font(.lnRow).foregroundStyle(Theme.textHighlighted)
-                    Text(option.hint).font(.lnCaption).foregroundStyle(Theme.textMuted)
-                  }
-                  Spacer(minLength: 0)
-                }
-                .padding(12)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: Metrics.radius))
-                .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(preset == option.id ? Theme.borderAccented : Theme.border))
-                .contentShape(Rectangle())
-              }
-              .buttonStyle(.plain)
-              .accessibilityAddTraits(preset == option.id ? .isSelected : [])
+          SectionLabel("Kind")
+          choices(LeadFormLimits.kinds, selection: $kind)
+          if kind == "signup" {
+            VStack(alignment: .leading, spacing: 8) {
+              SectionLabel("Start from")
+              Text("A single email box, a waitlist or a longer form. You can change every field later.").font(.lnMeta).foregroundStyle(Theme.textMuted)
+              choices(LeadFormLimits.presets, selection: $preset)
             }
+            .transition(.opacity.combined(with: .move(edge: .top)))
+          } else {
+            Text("Add your questions in the editor: single and multiple choice, numbers, text. Each response is kept on its own; nobody becomes a contact.").font(.lnMeta).foregroundStyle(Theme.textMuted)
+              .transition(.opacity.combined(with: .move(edge: .top)))
           }
           LabeledField(label: "Name") {
-            TextField(first ? "Waitlist" : "Launch waitlist", text: $name).textFieldStyle(.linear)
+            TextField(kind == "survey" ? "Beta survey" : first ? "Waitlist" : "Launch waitlist", text: $name).textFieldStyle(.linear)
               .onChange(of: name) { _, value in name = value.clipped(to: LeadFormLimits.name) }
           }
           LabeledField(label: "Key", hint: "Optional. Your site and app ask for the form by it; empty makes one from the name.") {
@@ -144,6 +144,7 @@ private struct NewLeadFormSheet: View {
           ErrorText(message: error)
         }
         .padding(20)
+        .animation(.snappy, value: kind)
       }
       .panelScreen("New form")
       .toolbar {
@@ -156,8 +157,32 @@ private struct NewLeadFormSheet: View {
     .presentationDetents([.large])
   }
 
+  private func choices(_ options: [(id: String, label: String, hint: String)], selection: Binding<String>) -> some View {
+    VStack(spacing: 8) {
+      ForEach(options, id: \.id) { option in
+        let on = selection.wrappedValue == option.id
+        Button { selection.wrappedValue = option.id } label: {
+          HStack(spacing: 10) {
+            Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Theme.accent : Theme.textDimmed)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(option.label).font(.lnRow).foregroundStyle(Theme.textHighlighted)
+              Text(option.hint).font(.lnCaption).foregroundStyle(Theme.textMuted)
+            }
+            Spacer(minLength: 0)
+          }
+          .padding(12)
+          .background(Theme.panel, in: RoundedRectangle(cornerRadius: Metrics.radius))
+          .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(on ? Theme.borderAccented : Theme.border))
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+      }
+    }
+  }
+
   private func create() async {
-    struct Input: Encodable, Sendable { let project, name, preset: String; let key: String? }
+    struct Input: Encodable, Sendable { let project, name, kind: String; let preset, key: String? }
     let key = key.trimmingCharacters(in: .whitespaces).lowercased()
     if !key.isEmpty, !LeadFormLimits.validKey(key) { error = LeadFormLimits.keyRule; return }
     saving = true
@@ -165,11 +190,18 @@ private struct NewLeadFormSheet: View {
     defer { saving = false }
     do {
       let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-      let response: LeadFormResponse = try await session.send("/v1/admin/lead-forms", body: Input(project: projectId, name: name.isEmpty ? "Waitlist" : name, preset: preset, key: key.isEmpty ? nil : key))
+      let survey = kind == "survey"
+      let fallback = survey ? String(localized: "Questionnaire") : "Waitlist"
+      let response: LeadFormEnvelope = try await session.send("/v1/admin/lead-forms", body: Input(project: projectId, name: name.isEmpty ? fallback : name, kind: kind, preset: survey ? nil : preset, key: key.isEmpty ? nil : key))
       onCreate(response.form)
       dismiss()
     } catch {
       self.error = error.localizedDescription
     }
   }
+}
+
+/// "1 response", "12 responses".
+func responseCount(_ count: Int) -> String {
+  count == 1 ? String(localized: "1 response") : String(localized: "\(count) responses")
 }
