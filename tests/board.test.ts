@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import {
   BOARD_DESCRIPTION_FILE,
+  BOARD_TEMPLATE_MAX,
+  isUntouchedTemplate,
   DEFAULT_BOARD_CONFIG,
   EMPTY_BOARD_VIEW_FILTERS,
   normalizeBoardConfig,
@@ -88,6 +90,18 @@ describe('board config', () => {
     expect(validateBoardConfig({ roadmap: { layout: 'gantt' } }, base).errors[0]).toContain('roadmap.layout')
     expect(validateBoardConfig({ roadmap: 'columns' }).errors).toContain('roadmap must be an object')
     expect(validateBoardConfig({ syncFeedback: 1 }).config.syncFeedback).toBe(true)
+  })
+
+  test('the description template is a string up to its limit, kept when other keys change', () => {
+    const { config: next, errors } = validateBoardConfig({ template: '## Problem\r\n\n## Done when' }, config)
+    expect(errors).toEqual([])
+    expect(next.template).toBe('## Problem\n\n## Done when')
+    expect(validateBoardConfig({ syncFeedback: true }, next).config.template).toBe(next.template)
+    expect(validateBoardConfig({ template: 3 }).errors).toContain('template must be a string')
+    expect(validateBoardConfig({ template: 'x'.repeat(BOARD_TEMPLATE_MAX + 1) }).errors[0]).toContain(`${BOARD_TEMPLATE_MAX}`)
+    expect(normalizeBoardConfig({}).template).toBe('')
+    expect(isUntouchedTemplate('  ## Problem\n', '## Problem')).toBe(true)
+    expect(isUntouchedTemplate('## Problem\nIt crashes', '## Problem')).toBe(false)
   })
 })
 

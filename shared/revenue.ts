@@ -121,3 +121,26 @@ export type TestflightReport = {
     builds: (TestflightCounts & { id: string, version: string, build: string, uploadedAt: string | null, expired: boolean })[]
   }[]
 }
+
+/**
+ * `GET`/`PUT /v1/admin/revenue/testflight/import`: which of the account's apps import their TestFlight feedback, crash
+ * reports and testers into the project (none: the import is off), when it last ran and what it brought in so far.
+ */
+export type TestflightImport = {
+  appIds: string[]
+  running: boolean
+  lastRunAt: string | null
+  lastError: string
+  imported: { feedback: number, crashes: number, testers: number }
+}
+
+/** At most this many apps import into one project (the TestFlight report lists 10). */
+export const TESTFLIGHT_IMPORT_APPS_MAX = 10
+
+/** App Store Connect app ids: digits, unique, at most TESTFLIGHT_IMPORT_APPS_MAX; null when the list is not one. */
+export function readTestflightAppIds(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null
+  const ids = [...new Set(value.map(v => String(v ?? '').trim()))]
+  if (ids.some(id => !/^\d{1,20}$/.test(id)) || ids.length > TESTFLIGHT_IMPORT_APPS_MAX) return null
+  return ids
+}

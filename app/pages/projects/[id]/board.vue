@@ -452,7 +452,7 @@
           <SaveStatus v-if="current" class="ml-auto" :saving="savingItem" :saved="savedItem" :idle="$t('board.changesSave')" />
           <template v-else>
             <UButton class="ml-auto" :label="$t('common.cancel')" color="neutral" variant="ghost" @click="editorOpen = false" />
-            <UButton :label="$t('board.createItem')" color="primary" :loading="savingItem" :disabled="!draft.title.trim() && !draft.description.trim()" @click="createItem">
+            <UButton :label="$t('board.createItem')" color="primary" :loading="savingItem" :disabled="!draft.title.trim() && !ownDescription()" @click="createItem">
               <template #trailing><span class="hidden items-center gap-0.5 sm:inline-flex" aria-hidden="true"><UKbd value="meta" size="sm" class="bg-white/20 text-white ring-0" /><UKbd value="enter" size="sm" class="bg-white/20 text-white ring-0" /></span></template>
             </UButton>
           </template>
@@ -503,6 +503,14 @@
             </div>
           </section>
 
+          <section class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0"><h3 class="text-sm font-semibold">{{ $t('board.template') }}</h3><p class="text-xs text-muted">{{ $t('board.templateDescription') }}</p></div>
+              <UButton size="xs" :label="$t('board.templateSave')" :loading="savingBoard" :disabled="templateDraft === board.template" @click="saveBoard({ template: templateDraft })" />
+            </div>
+            <UTextarea v-model="templateDraft" :rows="6" autoresize :maxlength="BOARD_TEMPLATE_MAX" :placeholder="$t('board.templatePlaceholder')" class="w-full font-mono" :aria-label="$t('board.template')" />
+          </section>
+
           <FeedbackBoardSettings v-if="listsConfig" board-only :config="listsConfig" :saving="savingLists" :saved="listsSaved" :error="listsError" @save="saveLists" />
         </div>
       </template>
@@ -517,7 +525,7 @@ import { DEFAULT_FEEDBACK_CONFIG, FEEDBACK_STATUS_CATEGORIES, defaultFeedbackSta
 import { isImageMime, isVideoMime, type ItemAttachment } from '#shared/itemAttachments'
 import { can } from '#shared/roles'
 import { BOARD_TITLE_DEBOUNCE_MS, fallbackBoardTitle } from '#shared/boardTitle'
-import { BOARD_ITEM_KINDS, BOARD_ROADMAP_LAYOUTS, ROADMAP_CATEGORIES, kindCanHave, rankBetween, type BoardConfig, type BoardItem, type BoardItemHistory, type BoardItemKind, type BoardItemPriority, type BoardRoadmapLayout, type BoardSavedView } from '#shared/board'
+import { BOARD_ITEM_KINDS, BOARD_ROADMAP_LAYOUTS, BOARD_TEMPLATE_MAX, ROADMAP_CATEGORIES, isUntouchedTemplate, kindCanHave, rankBetween, type BoardConfig, type BoardItem, type BoardItemHistory, type BoardItemKind, type BoardItemPriority, type BoardRoadmapLayout, type BoardSavedView } from '#shared/board'
 import { CHANGELOG_VERSION_MAX_LENGTH, type ChangelogRelease } from '#shared/changelog'
 import type { ConversationPriority } from '#shared/support'
 import type { AdminProject } from '~~/server/utils/projects'
@@ -541,6 +549,8 @@ const appUrl = useAppUrl()
 
 const project = computed<AdminProject | null>(() => projects.value.find(p => p.id === id) || null)
 const board = computed<BoardConfig | null>(() => project.value?.board || null)
+/** What a new item's description starts with (Board settings). */
+const boardTemplate = computed(() => board.value?.template || '')
 const items = ref<BoardItem[]>([])
 // The project's changelog releases: a card's release is one of them, and a release made here is one in the changelog too.
 const releaseRows = ref<ChangelogRelease[]>([])
@@ -1073,7 +1083,7 @@ function fill(item: BoardItem | null) {
     kind: item?.kind || 'task',
     epicId: item?.epicId || 'none',
     releaseId: item?.releaseId || 'none',
-    description: item?.description || '',
+    description: item ? item.description || '' : boardTemplate.value,
     publicDescription: item?.publicDescription || '',
     status: item?.status || defaultStatus.value,
     priority: item?.priority || 'none',
@@ -1098,7 +1108,7 @@ type DraftSnapshot = Pick<typeof draft, 'title' | 'description' | 'publicDescrip
 const saved = useSavedDraft<Partial<DraftSnapshot>>(() => `hb-draft:board:${id}`)
 const restored = ref(false)
 
-const hasDraftContent = () => Boolean(draft.title.trim() || draft.description.trim() || draft.publicDescription.trim() || draft.labels.length || draft.attachments.length || draft.posts.length || draft.targetDate || draft.estimate !== '')
+const hasDraftContent = () => Boolean(draft.title.trim() || ownDescription() || draft.publicDescription.trim() || draft.labels.length || draft.attachments.length || draft.posts.length || draft.targetDate || draft.estimate !== '')
 
 watch(draft, () => {
   if (!editorOpen.value || current.value) return
@@ -1123,6 +1133,9 @@ function restoreDraft(snapshot: Partial<DraftSnapshot>) {
     posts: Array.isArray(snapshot.posts) ? snapshot.posts : []
   })
 }
+
+/** The new item's description, or '' while it is still the board's template. */
+const ownDescription = () => (isUntouchedTemplate(draft.description, boardTemplate.value) ? '' : draft.description.trim())
 
 function discardDraft() {
   saved.clear()
@@ -1339,12 +1352,12 @@ async function writePublicDescription() {
 
 // A new item with no title gets one a second after the description stops changing.
 watchDebounced(() => draft.description, () => {
-  if (current.value || !editorOpen.value || draft.title.trim() || !draft.description.trim()) return
+  if (current.value || !editorOpen.value || draft.title.trim() || !ownDescription()) return
   void writeTitle()
 }, { debounce: BOARD_TITLE_DEBOUNCE_MS })
 
 async function createItem() {
-  if (savingItem.value || (!draft.title.trim() && !draft.description.trim())) return
+  if (savingItem.value || (!draft.title.trim() && !ownDescription())) return
   savingItem.value = true
   editorError.value = ''
   try {
@@ -1469,6 +1482,10 @@ async function saveBoard(next: Record<string, unknown>) {
     savingBoard.value = false
   }
 }
+
+// The template saves with its button: a keystroke would otherwise patch the project.
+const templateDraft = ref('')
+watch(() => board.value?.template, (value) => { templateDraft.value = value || '' }, { immediate: true })
 
 // The status and label editor is the feedback board's, with labels as its tags.
 // Rebuilt only when those lists change, so a toggle above never resets a draft below.

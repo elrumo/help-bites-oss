@@ -168,3 +168,14 @@ struct TestflightReport: Decodable, Equatable, Sendable {
   let totals: Counts
   let apps: [App]
 }
+
+/// `GET`/`PUT /v1/admin/revenue/testflight/import` (TestflightImport): the apps whose TestFlight feedback, crash reports
+/// and testers come into the project, and what came in so far.
+struct TestflightImport: Decodable, Equatable, Sendable {
+  struct Imported: Decodable, Equatable, Sendable { let feedback, crashes, testers: Int }
+  let appIds: [String]
+  let running: Bool
+  let lastRunAt: String?
+  let lastError: String
+  let imported: Imported
+}

@@ -419,6 +419,10 @@
     "boardOnDescription": "アイテム、受信トレイとフィードバックからのリンク、ロードマップ。",
     "syncFeedback": "関連するフィードバックを同期",
     "syncFeedbackDescription": "アイテムが別のステータスカテゴリに移動すると、リンクされた投稿も追従し、フォロワーには通常のメールが届きます。",
+    "template": "説明テンプレート",
+    "templateDescription": "新しいアイテムは、パネル、アプリ、共有シートでこのテキストから始まります。空欄にすると説明は空になります。",
+    "templateSave": "テンプレートを保存",
+    "templatePlaceholder": "## 課題\n\n## 提案\n\n## 完了条件",
     "roadmapLayout": "ロードマップのレイアウト",
     "layoutColumns": "ステータス別の列",
     "layoutTimeline": "四半期別タイムライン",
@@ -1441,7 +1445,8 @@
       "stripe": "Stripe",
       "api": "API",
       "panel": "手動で追加",
-      "feedback": "フィードバックから取り込み"
+      "feedback": "フィードバックから取り込み",
+      "testflight": "TestFlight"
     }
   },
   "campaigns": {
@@ -3406,6 +3411,12 @@
       "recentPayments": "最近の支払い",
       "testflight": {
         "title": "TestFlight",
+        "importApp": "フィードバックを取り込む",
+        "importOn": "フィードバックとクラッシュレポートは受信箱に、テスターは連絡先に30分ごとに取り込まれます：これまでにフィードバック{feedback}件、クラッシュ{crashes}件、テスター{testers}人。",
+        "importOff": "アプリの「フィードバックを取り込む」をオンにすると、TestFlightのフィードバックとクラッシュレポートが受信箱（メールで返信できます）に、テスターが連絡先に取り込まれます（マーケティングには登録されません）。",
+        "importLast": "前回 {time}",
+        "importNow": "今すぐ取り込む",
+        "importError": "TestFlightの取り込みを変更できませんでした",
         "note": "各アプリの最新ビルドのベータ利用状況（TestFlight の値）。",
         "installs": "インストール",
         "sessions": "セッション",

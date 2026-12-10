@@ -6,6 +6,8 @@ struct ErrorIssueCard: View {
   let issue: ErrorIssue
   let projectId: String
   let showLink: Bool
+  /// Its AI write-up saved on an earlier visit, shown until it is analysed again.
+  var saved: ErrorAnalysis? = nil
   let onStatus: (String) -> Void
 
   @Environment(SessionStore.self) private var session
@@ -17,7 +19,8 @@ struct ErrorIssueCard: View {
   @State private var detail: ErrorDetail?
   @State private var tab = Tab.stack
   @State private var showAll = false
-  @State private var analysis: ErrorAnalysis?
+  @State private var fresh: ErrorAnalysis?
+  private var analysis: ErrorAnalysis? { fresh ?? saved }
   @State private var analyzing = false
   @State private var copying = false
   @State private var copied = false
@@ -296,7 +299,7 @@ struct ErrorIssueCard: View {
       ErrorText(message: aiError)
       if let analysis {
         ErrorMarkdown(text: analysis.text)
-        Text((analysis.files.isEmpty ? String(localized: "No source files from GitHub were found for this stack trace, so this is based on the event alone.") : String(localized: "Read \(analysis.files.joined(separator: ", ")) from your GitHub repos (default branch).")) + (analysis.cached ? String(localized: " Saved from an earlier run.") : ""))
+        Text((analysis.files.isEmpty ? String(localized: "No source files from GitHub were found for this stack trace, so this is based on the event alone.") : String(localized: "Read \(analysis.files.joined(separator: ", ")) from your GitHub repos (default branch).")) + (analysis.cached ?? true ? String(localized: " Saved from an earlier run.") : ""))
           .font(.lnCaption).foregroundStyle(Theme.textMuted)
       } else if !analyzing {
         Text("Reads the stack trace and, when GitHub repos are connected to the project, the source files it passes through.").font(.lnCaption).foregroundStyle(Theme.textMuted)
@@ -357,7 +360,7 @@ struct ErrorIssueCard: View {
     analyzing = true; aiError = ""
     defer { analyzing = false }
     do {
-      analysis = try await session.send("\(path)/analyze", body: AnalyzeInput(project: projectId, link: issue.linkId, refresh: refresh))
+      fresh = try await session.send("\(path)/analyze", body: AnalyzeInput(project: projectId, link: issue.linkId, refresh: refresh))
     } catch { aiError = error.localizedDescription }
   }
 

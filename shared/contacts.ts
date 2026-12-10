@@ -17,10 +17,11 @@ export type ContactConsent = { source: string, at: string, ip?: string, ua?: str
  * How a contact first got here, set once when the row is made: one of your
  * app's users (an identity token, email-only access), a lead form (`id`: the
  * form), the newsletter sign-up, a CSV import, a database sync (`id`: the
- * source), Stripe, the API, the panel, or a feedback import.
+ * source), Stripe, the API, the panel, a feedback import, or a TestFlight import (testers and the people who sent
+ * TestFlight feedback).
  */
-export type ContactOriginType = 'app' | 'lead_form' | 'signup' | 'import' | 'sync' | 'stripe' | 'api' | 'panel' | 'feedback'
-export const CONTACT_ORIGIN_TYPES: ContactOriginType[] = ['app', 'lead_form', 'signup', 'import', 'sync', 'stripe', 'api', 'panel', 'feedback']
+export type ContactOriginType = 'app' | 'lead_form' | 'signup' | 'import' | 'sync' | 'stripe' | 'api' | 'panel' | 'feedback' | 'testflight'
+export const CONTACT_ORIGIN_TYPES: ContactOriginType[] = ['app', 'lead_form', 'signup', 'import', 'sync', 'stripe', 'api', 'panel', 'feedback', 'testflight']
 export type ContactOrigin = { type: ContactOriginType, id: string, at: string | null }
 
 export type Contact = {
@@ -60,7 +61,7 @@ export const TOPIC_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/
 
 /** The origin a writer's `via` (ContactWriteOptions) stands for. */
 export function originTypeForVia(via: string): ContactOriginType {
-  const map: Record<string, ContactOriginType> = { form: 'signup', import: 'import', panel: 'panel', sync: 'sync', stripe: 'stripe', lead_form: 'lead_form', app: 'app', feedback: 'feedback' }
+  const map: Record<string, ContactOriginType> = { form: 'signup', import: 'import', panel: 'panel', sync: 'sync', stripe: 'stripe', lead_form: 'lead_form', app: 'app', feedback: 'feedback', testflight: 'testflight' }
   return map[via] || 'api'
 }
 

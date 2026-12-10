@@ -66,7 +66,7 @@ struct AttachmentsSection: View {
   @State private var uploading = 0
   @State private var error = ""
   #if os(iOS)
-  /// The picture open in Apple's Markup, and what was drawn on it (the editor saves the item when `onMarkedUp` says so).
+  /// The picture open in markup (PencilKit), and what was drawn on it (the editor saves the item when `onMarkedUp` says so).
   @State private var marking: MarkupJob?
   @State private var markedOriginal: ItemAttachment?
   #endif
@@ -80,14 +80,21 @@ struct AttachmentsSection: View {
       VStack(alignment: .leading, spacing: 8) {
         ForEach(attachments, id: \.url) { file in
           HStack(spacing: 8) {
-            AttachmentOpener(file: file)
-            Spacer()
             #if os(iOS)
-            if file.isImage, !file.mime.hasSuffix("gif"), !file.mime.hasSuffix("svg+xml") {
-              Button { Task { await startMarkup(file) } } label: { Image(systemName: "pencil.tip.crop.circle") }
-                .buttonStyle(.plain).foregroundStyle(Theme.textMuted).accessibilityLabel("Mark up \(file.name)")
+            if file.isImage, MarkupJob.canMark(mime: file.mime) {
+              // Tapping a picture opens it in markup, which also shows it full screen (Cancel changes nothing).
+              Button { Task { await startMarkup(file) } } label: {
+                HStack(spacing: 8) { AttachmentThumb(file: file); Text(file.name).foregroundStyle(Theme.accentText).lineLimit(1) }
+              }
+              .buttonStyle(.plain)
+              .accessibilityHint("Opens it to draw on")
+            } else {
+              AttachmentOpener(file: file)
             }
+            #else
+            AttachmentOpener(file: file)
             #endif
+            Spacer()
             Button { attachments.removeAll { $0.url == file.url } } label: { Image(systemName: "xmark") }
               .buttonStyle(.plain).foregroundStyle(Theme.textMuted).accessibilityLabel("Remove \(file.name)")
           }

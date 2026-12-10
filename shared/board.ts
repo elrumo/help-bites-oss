@@ -77,6 +77,16 @@ export type BoardConfig = {
   roadmap: BoardRoadmapOptions
   /** Saved views, shared by everyone on the project. */
   views: BoardSavedView[]
+  /** Markdown that a new item's description starts with, in the panel, the app and the share sheet ('' for none). */
+  template: string
+}
+
+/** The longest description template a board keeps. */
+export const BOARD_TEMPLATE_MAX = 5000
+
+/** A new item's description is the board's template, untouched: it counts as empty (no draft, no AI title). */
+export function isUntouchedTemplate(description: string, template: string): boolean {
+  return description.trim() === template.trim()
 }
 
 export const DEFAULT_BOARD_STATUSES: FeedbackStatusDefinition[] = [
@@ -93,7 +103,8 @@ export const DEFAULT_BOARD_CONFIG: BoardConfig = {
   labels: [],
   syncFeedback: false,
   roadmap: { layout: 'columns', showLabels: false, showDates: false },
-  views: []
+  views: [],
+  template: ''
 }
 
 // ---- wire types -------------------------------------------------------------
@@ -298,11 +309,16 @@ export function validateBoardConfig(value: unknown, base: BoardConfig = DEFAULT_
     { ...DEFAULT_FEEDBACK_CONFIG, statuses: base.statuses, tags: base.labels }
   )
   const errors = lists.errors.map(error => error.replace(/^tags\b/, 'labels').replace('Every tag needs', 'Every label needs'))
-  const config: BoardConfig = { ...base, statuses: lists.config.statuses, labels: lists.config.tags, roadmap: { ...base.roadmap }, views: [...(base.views || [])] }
+  const config: BoardConfig = { ...base, template: base.template || '', statuses: lists.config.statuses, labels: lists.config.tags, roadmap: { ...base.roadmap }, views: [...(base.views || [])] }
 
   if (raw.enabled !== undefined) config.enabled = Boolean(raw.enabled)
   if (raw.syncFeedback !== undefined) config.syncFeedback = Boolean(raw.syncFeedback)
   if (raw.views !== undefined) config.views = readBoardViews(raw.views, errors)
+  if (raw.template !== undefined) {
+    if (typeof raw.template !== 'string') errors.push('template must be a string')
+    else if (raw.template.length > BOARD_TEMPLATE_MAX) errors.push(`template must be at most ${BOARD_TEMPLATE_MAX} characters`)
+    else config.template = raw.template.replace(/\r\n?/g, '\n')
+  }
   if (raw.roadmap !== undefined) {
     if (!raw.roadmap || typeof raw.roadmap !== 'object' || Array.isArray(raw.roadmap)) errors.push('roadmap must be an object')
     else {

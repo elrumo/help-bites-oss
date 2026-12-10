@@ -419,6 +419,10 @@
     "boardOnDescription": "항목, 받은편지함 및 피드백에서의 연결, 로드맵.",
     "syncFeedback": "연결된 피드백 동기화",
     "syncFeedbackDescription": "항목이 다른 상태 범주로 이동하면 연결된 게시물도 따라가며, 팔로워는 일반 이메일을 받습니다.",
+    "template": "설명 템플릿",
+    "templateDescription": "새 항목은 패널, 앱, 공유 시트에서 이 텍스트로 시작합니다. 비워 두면 설명이 비어 있습니다.",
+    "templateSave": "템플릿 저장",
+    "templatePlaceholder": "## 문제\n\n## 제안\n\n## 완료 조건",
     "roadmapLayout": "로드맵 레이아웃",
     "layoutColumns": "상태별 열",
     "layoutTimeline": "분기별 타임라인",
@@ -1441,7 +1445,8 @@
       "stripe": "Stripe",
       "api": "API",
       "panel": "직접 추가",
-      "feedback": "피드백에서 가져옴"
+      "feedback": "피드백에서 가져옴",
+      "testflight": "TestFlight"
     }
   },
   "campaigns": {
@@ -3406,6 +3411,12 @@
       "recentPayments": "최근 결제",
       "testflight": {
         "title": "TestFlight",
+        "importApp": "피드백 가져오기",
+        "importOn": "피드백과 충돌 보고서는 받은편지함으로, 테스터는 연락처로 30분마다 가져옵니다: 지금까지 피드백 {feedback}개, 충돌 {crashes}개, 테스터 {testers}명.",
+        "importOff": "앱에서 피드백 가져오기를 켜면 TestFlight 피드백과 충돌 보고서가 이메일로 답장할 수 있는 받은편지함으로, 테스터가 연락처로 들어옵니다(마케팅 구독은 되지 않음).",
+        "importLast": "마지막 실행 {time}",
+        "importNow": "지금 가져오기",
+        "importError": "TestFlight 가져오기를 변경할 수 없습니다",
         "note": "TestFlight가 보고하는 각 앱의 최신 빌드 베타 사용량입니다.",
         "installs": "설치",
         "sessions": "세션",

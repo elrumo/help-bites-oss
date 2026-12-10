@@ -20,6 +20,8 @@ struct ErrorsScreen: View {
   @State private var alertsOpen = false
   @State private var manageOpen = false
   @State private var overview: ErrorOverview?
+  /// Saved AI write-ups by `ErrorIssue.analysisKey`, so a reopened error shows its last analysis.
+  @State private var analyses: [String: ErrorAnalysis] = [:]
   @State private var overviewError = ""
   @State private var analyzing = false
   @State private var copied = ""
@@ -56,7 +58,7 @@ struct ErrorsScreen: View {
               .frame(maxWidth: .infinity).padding(.vertical, 32).linearRow()
           }
           ForEach(issues) { issue in
-            ErrorIssueCard(issue: issue, projectId: projectId, showLink: links.count > 1) { value in Task { await update(issue, value) } }
+            ErrorIssueCard(issue: issue, projectId: projectId, showLink: links.count > 1, saved: analyses[issue.analysisKey]) { value in Task { await update(issue, value) } }
               .linearRow()
           }
           if !next.isEmpty {
@@ -91,7 +93,7 @@ struct ErrorsScreen: View {
         }
       }
     }
-    .task(id: connected) { if connected { await loadAdmin(); await loadSchedule() } }
+    .task(id: connected) { if connected { await loadAdmin(); await loadSchedule(); await loadAnalyses() } }
     .sheet(isPresented: $reportsOpen) {
       ErrorReportsSheet(projectId: projectId) { overview = $0 }
     }
@@ -243,6 +245,12 @@ struct ErrorsScreen: View {
       let _: Output = try await session.send("/v1/admin/errors/\(issue.issueId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? issue.issueId)", method: "PUT", body: Input(project: projectId, status: value, link: issue.linkId))
       await load()
     } catch { self.error = error.localizedDescription }
+  }
+
+  private func loadAnalyses() async {
+    guard let saved: SavedErrorAnalyses = try? await session.get("/v1/admin/errors/analyses", query: ["project": projectId]) else { return }
+    analyses = saved.analyses
+    if overview == nil { overview = saved.overview }
   }
 
   private func loadSchedule() async {

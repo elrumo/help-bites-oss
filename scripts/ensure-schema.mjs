@@ -441,7 +441,10 @@ const SCHEMAS = {
       cursor: { type: 'Object' },
       lastRunAt: { type: 'Date' },
       nextRunAt: { type: 'Date' },
-      lastError: { type: 'String' }
+      lastError: { type: 'String' },
+      // App Store only: importing TestFlight feedback, crashes and testers (server/utils/revenue/testflightImport.ts).
+      testflightImport: { type: 'Object' },
+      testflightRunning: { type: 'Boolean' }
     },
     indexes: {
       project_source: { _p_project: 1, source: 1 },

@@ -26,8 +26,9 @@ doesn't announce old errors as new. Rate windows count from when polling first s
 Needs Mailgun for the emails.
 
 **Fix with AI.** An expanded error has **Analyze and suggest a fix** (cause, fix, how to verify,
-impact; needs an LLM endpoint, saved for 6 hours) and **Copy prompt for a coding agent** (the
-same context, no AI call).
+impact; needs an LLM endpoint) and **Copy prompt for a coding agent** (the same context, no AI
+call). The analysis is saved to the database: it shows again when the error is reopened, on the web
+and in the app, until **Analyze again** replaces it (`GET /v1/admin/errors/analyses` lists them).
 
 **AI reports.** **Analyze with AI** triages every unresolved error (the first page of each tracker project) and
 saves the answer as a *report*; the newest shows on the Errors page with a **Copy report** button, and the
@@ -81,9 +82,13 @@ This is an operator action (an admin session or `ak_` key); there is nothing for
 prompt also include the source of the files in the stack trace (up to 3 files, around
 the failing line, read from each repo's default branch, so they can differ from
 the release that failed). Only the event's in-app frames count, and a frame is
-used only if its path matches exactly one file across the project's repos. It is
-sent as untrusted data, like the event. No repos, or GitHub not set up: it is
-written from the event alone.
+used only if its path matches exactly one file across the project's repos. A
+compiled file finds its source by its trailing folders (Nitro's
+`.output/server/chunks/routes/api/a/b.get.mjs` is `server/api/a/b.get.ts`), the
+closest match winning. It is sent as untrusted data, like the event. When repos
+are connected but no frame matched, the AI is told so (with the repo names) rather
+than left to assume there are none. No repos, or GitHub not set up: it is written
+from the event alone.
 
 Add your trackers once in **Settings → Error tracking**: a name, the URL and API
 token (plus the organisation slug for GlitchTip). Add as many servers as you

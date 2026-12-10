@@ -19,9 +19,11 @@ type Resource = { id: string, attributes?: Record<string, any>, relationships?: 
 type Page = { data: Resource[], included?: Resource[] }
 type Usage = { data?: { dataPoints?: { values?: Partial<Record<'installCount' | 'sessionCount' | 'crashCount' | 'inviteCount' | 'feedbackCount', number>> }[] }[] }
 
-/** null for a 404: a build Apple keeps no metrics for (expired long ago) is not an error. */
-async function ascGet<T>(token: string, path: string): Promise<T | null> {
-  const res = await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) })
+/** null for a 404: a build Apple keeps no metrics for (expired long ago) is not an error. `path` may be a whole
+ * `links.next` address Apple gave, as long as it is Apple's API. */
+export async function ascGet<T>(token: string, path: string): Promise<T | null> {
+  if (path.startsWith('https://') && !path.startsWith(`${API}/`)) throw createError({ statusCode: 502, statusMessage: 'Apple sent a page link outside its API' })
+  const res = await fetch(path.startsWith('https://') ? path : `${API}${path}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) })
   if (res.status === 404) return null
   if (!res.ok) {
     const body = await res.json().catch(() => ({})) as { errors?: { detail?: string, title?: string }[] }

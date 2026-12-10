@@ -81,7 +81,15 @@ struct SharedImage: Identifiable {
 
   var project: ShareProject? { projects.first { $0.id == projectId } }
   var board: ShareBoard? { project?.board }
-  var canSend: Bool { !(title.trimmed.isEmpty && details.trimmed.isEmpty) && project != nil && !sending && !sent }
+  var canSend: Bool { !(title.trimmed.isEmpty && !hasOwnDetails) && project != nil && !sending && !sent }
+
+  /// The description the form starts with for `board`: its template, then what was shared.
+  private func startingDetails(_ board: ShareBoard?) -> String {
+    [board?.template?.trimmed ?? "", sharedDetails].filter { !$0.isEmpty }.joined(separator: "\n\n")
+  }
+
+  /// The description holds more than the board's template (isUntouchedTemplate on the web).
+  var hasOwnDetails: Bool { !details.trimmed.isEmpty && details.trimmed != (board?.template?.trimmed ?? "") }
 
   // MARK: Loading
 
@@ -135,7 +143,10 @@ struct SharedImage: Identifiable {
   /// project go up again for this one, since an item takes only its own project's.
   func select(project id: String) {
     guard id != projectId else { return }
+    // A description nobody typed into follows the project: its template, then what was shared.
+    let untouched = details.trimmed.isEmpty || details.trimmed == startingDetails(board).trimmed
     projectId = id
+    if untouched { details = startingDetails(board) }
     status = board?.defaultStatusKey ?? ""
     labels = []
     pendingLabels = []
@@ -394,7 +405,7 @@ struct SharedImage: Identifiable {
   func startOver() {
     for image in images where image.restored { removeImage(image.id) }
     title = sharedTitle
-    details = sharedDetails
+    details = startingDetails(board)
     status = board?.defaultStatusKey ?? ""
     priority = ""
     assigneeId = ""
@@ -545,7 +556,7 @@ struct SharedImage: Identifiable {
 
   /// A new item with no title gets one a second after the description stops changing.
   func writeTitleAfterPause() async {
-    guard phase == .ready, title.trimmed.isEmpty, !details.trimmed.isEmpty else { return }
+    guard phase == .ready, title.trimmed.isEmpty, hasOwnDetails else { return }
     try? await Task.sleep(for: .seconds(BoardTitle.debounce))
     guard !Task.isCancelled else { return }
     await writeTitle()

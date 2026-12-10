@@ -514,6 +514,10 @@
     "boardOnDescription": "Items, links from the inbox and feedback, and the roadmap. The public roadmap keeps listing feedback posts until an item is on it.",
     "syncFeedback": "Sync linked feedback",
     "syncFeedbackDescription": "When an item moves to another status category, its linked posts follow — and their followers get the usual emails.",
+    "template": "Description template",
+    "templateDescription": "New items start with this text in the panel, the app and the share sheet. Leave it empty for a blank description.",
+    "templateSave": "Save template",
+    "templatePlaceholder": "## Problem\n\n## Proposal\n\n## Done when",
     "roadmapLayout": "Roadmap layout",
     "layoutColumns": "Columns by status",
     "layoutTimeline": "Timeline by quarter",
@@ -1587,7 +1591,8 @@
       "stripe": "Stripe",
       "api": "API",
       "panel": "Added by hand",
-      "feedback": "Feedback import"
+      "feedback": "Feedback import",
+      "testflight": "TestFlight"
     },
     "sequence": {
       "title": "Add to a sequence",
@@ -2457,6 +2462,12 @@
     "uploadError": "Could not upload that file.",
     "markup": {
       "open": "Mark up",
+      "tool": "Tool",
+      "pen": "Pen",
+      "arrow": "Arrow",
+      "box": "Box",
+      "text": "Text",
+      "textPlaceholder": "Type, then click the picture",
       "size": "Pen size",
       "undo": "Undo",
       "cancel": "Cancel",
@@ -3709,6 +3720,12 @@
       "recentPayments": "Recent payments",
       "testflight": {
         "title": "TestFlight",
+        "importApp": "Import feedback",
+        "importOn": "Feedback and crash reports come into the inbox and testers into Contacts every 30 minutes: {feedback} feedback, {crashes} crashes and {testers} testers so far.",
+        "importOff": "Turn on Import feedback on an app to bring its TestFlight feedback and crash reports into the inbox, where you can reply by email, and its testers into Contacts (never subscribed to marketing).",
+        "importLast": "last run {time}",
+        "importNow": "Import now",
+        "importError": "The TestFlight import could not be changed",
         "note": "Beta usage of each app's newest builds, as TestFlight reports it.",
         "installs": "Installs",
         "sessions": "Sessions",

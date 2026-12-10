@@ -516,11 +516,12 @@ private struct ShareFlowLayout: Layout {
   }
 }
 
-/// The full-screen view of an attached picture (pinch to zoom, double-tap to reset) or video (plays).
+/// A tapped picture opens in markup (PencilKit, pinch to zoom; Done replaces it with the marked-up copy); a video or GIF
+/// opens full screen (pinch to zoom, double-tap to reset; a video plays).
 private struct SharePreview: View {
   let media: SharedImage
   let model: ShareModel
-  /// The picture open in Apple's Markup.
+  /// The picture open in markup: a copy the editor draws on.
   @State private var marking: MarkupJob?
   @Environment(\.dismiss) private var dismiss
   @State private var picture: UIImage?
@@ -529,6 +530,24 @@ private struct SharePreview: View {
   @GestureState private var pinch: CGFloat = 1
 
   var body: some View {
+    if !media.isVideo, MarkupJob.canMark(mime: media.mime) {
+      Group {
+        if let marking {
+          ImageMarkupView(file: marking.file, onSave: { url in model.replaceImage(media.id, with: url) }, onClose: { marking.discard(); dismiss() }).ignoresSafeArea()
+        } else {
+          Color.black.ignoresSafeArea().overlay { ProgressView().tint(.white) }
+        }
+      }
+      .task {
+        marking = try? await MarkupJob.make(from: media.file, ext: media.file.pathExtension)
+        if marking == nil { dismiss() }
+      }
+    } else {
+      viewer
+    }
+  }
+
+  private var viewer: some View {
     ZStack {
       Color.black.ignoresSafeArea()
       if media.isVideo {
@@ -544,18 +563,6 @@ private struct SharePreview: View {
     }
     .overlay(alignment: .topTrailing) {
       Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title).foregroundStyle(.white, .white.opacity(0.25)) }.padding().accessibilityLabel("Close")
-    }
-    .overlay(alignment: .topLeading) {
-      if !media.isVideo, !media.mime.hasSuffix("gif") {
-        Button {
-          Task { marking = try? await MarkupJob.make(from: media.file, ext: media.file.pathExtension) }
-        } label: { Image(systemName: "pencil.tip.crop.circle").font(.title).foregroundStyle(.white, .white.opacity(0.25)) }
-          .padding()
-          .accessibilityLabel("Mark up")
-      }
-    }
-    .fullScreenCover(item: $marking) { job in
-      ImageMarkupView(file: job.file, onSave: { url in model.replaceImage(media.id, with: url) }, onClose: { marking = nil; job.discard(); dismiss() }).ignoresSafeArea()
     }
     .statusBarHidden()
     .task {

@@ -72,7 +72,7 @@ struct BoardItemEditor: View {
     if let status = restored?.status, store.config?.statuses.contains(where: { $0.key == status }) != true { restored?.status = defaultStatus }
     // A draft kept before releases stopped being items may still say "release"; it reads as a card.
     if let kind = restored?.kind, !BoardKind.all.contains(kind) { restored?.kind = "task" }
-    let opened = BoardItemDraft(item: itemId.flatMap { store.item($0) }, defaultStatus: defaultStatus)
+    let opened = BoardItemDraft(item: itemId.flatMap { store.item($0) }, defaultStatus: defaultStatus, template: store.config?.template ?? "")
     _draft = State(initialValue: restored ?? opened)
     _baseline = State(initialValue: itemId == nil ? nil : opened)
   }
@@ -81,6 +81,9 @@ struct BoardItemEditor: View {
   private var keepsFilesOffline: Bool { itemId.map(PendingItem.isLocal) ?? true }
 
   private var current: BoardItem? { itemId.flatMap { store.item($0) } }
+
+  /// The description has text of its own: more than the board's template a new item starts with.
+  private var hasOwnDescription: Bool { !draft.description.trimmed.isEmpty && store.config?.isUntouchedTemplate(draft.description) != true }
 
   private var title: String {
     guard itemId != nil else { return String(localized: "New item") }
@@ -129,7 +132,7 @@ struct BoardItemEditor: View {
         ToolbarItem(placement: .confirmationAction) {
           Button(justSaved ? "Saved" : itemId == nil ? "Create" : "Save") { Task { await save() } }
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled((draft.title.trimmed.isEmpty && (itemId != nil || draft.description.trimmed.isEmpty)) || saving || store.config == nil)
+            .disabled((draft.title.trimmed.isEmpty && (itemId != nil || !hasOwnDescription)) || saving || store.config == nil)
         }
       }
       .feedbackErrorAlert($error)
@@ -138,7 +141,7 @@ struct BoardItemEditor: View {
         Button("Cancel", role: .cancel) { parentName = "" }
         Button("Create") { if let kind = namingParent { Task { await createParent(kind) } } }
       }
-      .onChange(of: draft) { _, value in if itemId == nil { value.store(for: store.projectId) } }
+      .onChange(of: draft) { _, value in if itemId == nil { value.store(for: store.projectId, template: store.config?.template ?? "") } }
       // A waiting item went up while open: carry on with the server's copy, keeping what was changed here since.
       .onChange(of: current?.id) { _, id in
         guard let id, let local = itemId, PendingItem.isLocal(local), id != local, let real = current else { return }
@@ -156,7 +159,7 @@ struct BoardItemEditor: View {
       .task { await load() }
       // A new item with no title gets one a second after the description stops changing.
       .task(id: draft.description) {
-        guard itemId == nil, draft.title.trimmed.isEmpty, !draft.description.trimmed.isEmpty else { return }
+        guard itemId == nil, draft.title.trimmed.isEmpty, hasOwnDescription else { return }
         try? await Task.sleep(for: .seconds(BoardTitle.debounce))
         guard !Task.isCancelled else { return }
         await writeTitle()
@@ -1176,9 +1179,10 @@ private struct BoardItemDraft: Equatable, Codable {
   var labelText: String?
   var isPublic = false
 
-  init(item: BoardItem?, defaultStatus: String) {
+  init(item: BoardItem?, defaultStatus: String, template: String = "") {
     guard let item else {
       status = defaultStatus
+      description = template
       return
     }
     title = item.title
@@ -1205,9 +1209,9 @@ private struct BoardItemDraft: Equatable, Codable {
 
   static func forget(for projectId: String) { UserDefaults.standard.removeObject(forKey: key(projectId)) }
 
-  /// Kept while it has content; an empty form forgets the draft.
-  func store(for projectId: String) {
-    let hasContent = !title.trimmed.isEmpty || !description.trimmed.isEmpty || !publicDescription.trimmed.isEmpty || !labels.isEmpty || !attachments.isEmpty || !(estimate ?? "").trimmed.isEmpty || !(labelText ?? "").trimmed.isEmpty
+  /// Kept while it has content; an empty form (the template alone counts as empty) forgets the draft.
+  func store(for projectId: String, template: String) {
+    let hasContent = !title.trimmed.isEmpty || (!description.trimmed.isEmpty && description.trimmed != template.trimmed) || !publicDescription.trimmed.isEmpty || !labels.isEmpty || !attachments.isEmpty || !(estimate ?? "").trimmed.isEmpty || !(labelText ?? "").trimmed.isEmpty
     if hasContent, let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: Self.key(projectId)) } else { Self.forget(for: projectId) }
   }
 

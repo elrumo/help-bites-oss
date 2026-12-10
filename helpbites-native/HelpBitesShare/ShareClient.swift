@@ -37,6 +37,8 @@ struct ShareBoard: Codable {
   var enabled: Bool
   var statuses: [ShareStatus]
   var labels: [ShareLabel]
+  /// Markdown a new item's description starts with (Planning settings); absent from a server that predates it.
+  var template: String?
 
   static let roadmapCategories = ["planned", "active", "done"]
   var defaultStatusKey: String { (statuses.first { $0.isDefault == true } ?? statuses.first)?.key ?? "" }

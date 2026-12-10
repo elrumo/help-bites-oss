@@ -409,6 +409,10 @@
     "boardOnDescription": "条目、来自收件箱和反馈的关联，以及路线图。",
     "syncFeedback": "同步关联的反馈",
     "syncFeedbackDescription": "当条目移动到另一个状态类别时，其关联的帖子会随之变化，关注者也会收到常规邮件。",
+    "template": "描述模板",
+    "templateDescription": "新条目在面板、应用和共享表单中以此文本开头。留空则描述为空。",
+    "templateSave": "保存模板",
+    "templatePlaceholder": "## 问题\n\n## 方案\n\n## 完成标准",
     "roadmapLayout": "路线图布局",
     "layoutColumns": "按状态分列",
     "layoutTimeline": "按季度的时间线",
@@ -1431,7 +1435,8 @@
       "stripe": "Stripe",
       "api": "API",
       "panel": "手动添加",
-      "feedback": "从反馈导入"
+      "feedback": "从反馈导入",
+      "testflight": "TestFlight"
     }
   },
   "campaigns": {
@@ -3396,6 +3401,12 @@
       "recentPayments": "最近的付款",
       "testflight": {
         "title": "TestFlight",
+        "importApp": "导入反馈",
+        "importOn": "每 30 分钟将反馈和崩溃报告导入收件箱，将测试员导入联系人：目前已有 {feedback} 条反馈、{crashes} 次崩溃和 {testers} 位测试员。",
+        "importOff": "在应用上开启“导入反馈”，即可将其 TestFlight 反馈和崩溃报告导入收件箱（可通过邮件回复），并将测试员导入联系人（不会订阅营销邮件）。",
+        "importLast": "上次运行 {time}",
+        "importNow": "立即导入",
+        "importError": "无法更改 TestFlight 导入",
         "note": "各应用最新构建的测试使用情况（来自 TestFlight）。",
         "installs": "安装",
         "sessions": "会话",

@@ -225,10 +225,14 @@ export async function frameFiles(project: ParseObject, frames: FramePath[]): Pro
     const files: PromptFile[] = []
     for (const frame of frames) {
       if (files.length >= MAX_PROMPT_FILES) break
-      const hits = trees.flatMap(({ repo, paths }) => { const path = matchRepoPath(frame.path, paths); return path ? [{ repo, path }] : [] })
+      const matches = trees.flatMap(({ repo, paths }) => { const match = matchRepoPath(frame.path, paths); return match ? [{ repo, ...match }] : [] })
+      const best = Math.max(...matches.map(match => match.score))
+      const hits = matches.filter(match => match.score === best)
       if (hits.length !== 1) continue
-      const text = await readRepoFile(hits[0]!.repo, hits[0]!.path)
-      if (text) files.push({ repo: hits[0]!.repo.fullName, path: hits[0]!.path, line: frame.line, text })
+      const hit = hits[0]!
+      if (files.some(file => file.repo === hit.repo.fullName && file.path === hit.path)) continue
+      const text = await readRepoFile(hit.repo, hit.path)
+      if (text) files.push({ repo: hit.repo.fullName, path: hit.path, line: hit.exact ? frame.line : 0, text })
     }
     return files
   } catch (error) {

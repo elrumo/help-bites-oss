@@ -419,6 +419,10 @@
     "boardOnDescription": "Elements, enllaços des de la safata d'entrada i els comentaris, i el full de ruta.",
     "syncFeedback": "Sincronitza els comentaris enllaçats",
     "syncFeedbackDescription": "Quan un element passa a una altra categoria d'estat, les publicacions enllaçades el segueixen, i els seus seguidors reben els correus habituals.",
+    "template": "Plantilla de descripció",
+    "templateDescription": "Els elements nous comencen amb aquest text al panell, a l'app i al full de compartir. Deixa-la buida per a una descripció en blanc.",
+    "templateSave": "Desa la plantilla",
+    "templatePlaceholder": "## Problema\n\n## Proposta\n\n## Fet quan",
     "roadmapLayout": "Disseny del full de ruta",
     "layoutColumns": "Columnes per estat",
     "layoutTimeline": "Cronologia per trimestre",
@@ -1441,7 +1445,8 @@
       "stripe": "Stripe",
       "api": "API",
       "panel": "Afegit a mà",
-      "feedback": "Importat de comentaris"
+      "feedback": "Importat de comentaris",
+      "testflight": "TestFlight"
     }
   },
   "campaigns": {
@@ -3406,6 +3411,12 @@
       "recentPayments": "Pagaments recents",
       "testflight": {
         "title": "TestFlight",
+        "importApp": "Importa comentaris",
+        "importOn": "Els comentaris i els informes d'errors arriben a la safata d'entrada i els testers a Contactes cada 30 minuts: {feedback} comentaris, {crashes} errors i {testers} testers fins ara.",
+        "importOff": "Activa Importa comentaris en una app per portar els seus comentaris i informes d'errors de TestFlight a la safata d'entrada, on pots respondre per correu, i els seus testers a Contactes (mai subscrits a màrqueting).",
+        "importLast": "darrera vegada {time}",
+        "importNow": "Importa ara",
+        "importError": "No s'ha pogut canviar la importació de TestFlight",
         "note": "Ús beta de les compilacions més recents de cada app, segons TestFlight.",
         "installs": "Instal·lacions",
         "sessions": "Sessions",

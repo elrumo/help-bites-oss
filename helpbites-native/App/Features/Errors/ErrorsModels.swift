@@ -10,7 +10,7 @@ private extension KeyedDecodingContainer {
 /// One issue from the project's error trackers (`GET /v1/admin/errors`). GlitchTip
 /// sends `count` as a string and Bugsink as a number, so it decodes either.
 struct ErrorIssue: Decodable, Identifiable, Sendable {
-  let issueId, title, culprit, level, shortId, lastSeen, linkId, linkLabel, providerName: String
+  let issueId, title, culprit, level, shortId, lastSeen, linkId, linkLabel, provider, providerName: String
   /// Open in the tracker. Both optional: the inbox's per-customer list reads them as such.
   let url, conversationId: String?
   let count: Int
@@ -18,8 +18,10 @@ struct ErrorIssue: Decodable, Identifiable, Sendable {
   /// Two tracker projects can share an issue id, so the link is part of the identity.
   var id: String { "\(linkId):\(issueId)" }
   var isSevere: Bool { level == "error" || level == "fatal" }
+  /// How the server keys its saved AI write-up of this error (server/utils/errorAi.ts `analysisKey`).
+  var analysisKey: String { "\(linkId):\(provider):\(issueId)" }
 
-  enum CodingKeys: String, CodingKey { case id, title, culprit, level, url, conversationId, shortId, lastSeen, linkId, linkLabel, providerName, count }
+  enum CodingKeys: String, CodingKey { case id, title, culprit, level, url, conversationId, shortId, lastSeen, linkId, linkLabel, provider, providerName, count }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     issueId = c.lenient(.id)
@@ -32,6 +34,7 @@ struct ErrorIssue: Decodable, Identifiable, Sendable {
     lastSeen = c.lenient(.lastSeen)
     linkId = c.lenient(.linkId)
     linkLabel = c.lenient(.linkLabel)
+    provider = c.lenient(.provider)
     providerName = c.lenient(.providerName)
     count = Int(c.lenient(.count)) ?? 0
   }
@@ -115,8 +118,21 @@ struct ErrorBoardState: Decodable, Sendable {
   let boardEnabled: Bool?
 }
 
-/// `POST /v1/admin/errors/:id/analyze`.
-struct ErrorAnalysis: Decodable, Sendable { let text: String; let files: [String]; let cached: Bool }
+/// `POST /v1/admin/errors/:id/analyze`, or one saved earlier (`GET /v1/admin/errors/analyses`, which sends no `cached`).
+struct ErrorAnalysis: Decodable, Sendable { let text: String; let files: [String]; let cached: Bool? }
+
+/// `GET /v1/admin/errors/analyses`: every saved write-up keyed like `ErrorIssue.analysisKey`, plus `overview`, the latest report.
+struct SavedErrorAnalyses: Decodable, Sendable {
+  let analyses: [String: ErrorAnalysis]
+  let overview: ErrorOverview?
+  init(from decoder: Decoder) throws {
+    var all = try decoder.singleValueContainer().decode([String: ErrorAnalysis].self)
+    all.removeValue(forKey: "overview")
+    analyses = all
+    struct Wrapped: Decodable { let overview: ErrorOverview? }
+    overview = try? Wrapped(from: decoder).overview
+  }
+}
 
 /// `POST /v1/admin/errors/analyze`: AI triage of every unresolved error, saved as a report (`GET /v1/admin/errors/reports` lists them).
 struct ErrorOverview: Decodable, Identifiable, Equatable, Sendable {

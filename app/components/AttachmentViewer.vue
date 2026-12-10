@@ -38,7 +38,8 @@ const open = computed({
   get: () => Boolean(file.value),
   set: (value: boolean) => { if (!value) file.value = null }
 })
-watch(file, () => { marking.value = false; error.value = '' })
+// A picture that can be drawn on opens drawing (a click on an attachment annotates it); Cancel shows it plain.
+watch(file, () => { marking.value = canMark.value; error.value = '' })
 
 async function saveMarkup(blob: Blob) {
   const original = file.value

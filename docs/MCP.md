@@ -485,6 +485,9 @@ where you meet them in the panel; ask the server for the live list with `tools/l
 | `get_revenue_report` | Revenue over every connected source: net, MRR, subscribers, months, plans, top customers, recent payments. |
 | `sync_revenue_source` | Read Stripe, App Store, Paddle or Lemon Squeezy again now, optionally from the start. |
 | `get_testflight_usage` | TestFlight installs, sessions, crashes and feedback per build, from the App Store source. |
+| `get_testflight_import` | Which apps import TestFlight feedback, crashes and testers, and what came in. |
+| `set_testflight_import` | Choose the apps that import from TestFlight (empty turns it off). Confirm first. |
+| `run_testflight_import` | Import from TestFlight now. |
 | `get_stripe_connection` | Whether Stripe is connected and how the last sync went (never the key). |
 | `get_contact_billing` | One person's Stripe customer, subscriptions and payments. |
 

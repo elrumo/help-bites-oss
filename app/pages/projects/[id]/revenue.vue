@@ -157,7 +157,10 @@
                 </div>
               </div>
               <div v-for="a in testflight!.apps.filter(a => a.builds.length)" :key="a.id" class="rounded-xl border border-default text-[13px]">
-                <p class="flex items-center gap-2 border-b border-default px-3 py-2 font-medium"><span class="min-w-0 flex-1 truncate">{{ a.name }}</span><span class="text-xs font-normal text-muted">{{ a.bundleId }}</span></p>
+                <p class="flex items-center gap-2 border-b border-default px-3 py-2 font-medium">
+                  <span class="min-w-0 flex-1 truncate">{{ a.name }}</span><span class="text-xs font-normal text-muted">{{ a.bundleId }}</span>
+                  <USwitch v-if="tfImport" size="sm" :model-value="tfImport.appIds.includes(a.id)" :disabled="savingImport" :label="$t('projectTools.revenue.testflight.importApp')" :ui="{ label: 'text-xs font-normal text-muted' }" @update:model-value="toggleImport(a.id, $event)" />
+                </p>
                 <ul class="divide-y divide-default">
                   <li v-for="b in a.builds" :key="b.id" class="flex items-center gap-3 px-3 py-2">
                     <span class="min-w-0 flex-1 truncate">{{ $t('projectTools.revenue.testflight.build', { version: b.version || '?', build: b.build }) }}<UBadge v-if="b.expired" :label="$t('projectTools.revenue.testflight.expired')" color="neutral" variant="subtle" size="sm" class="ml-2" /></span>
@@ -165,6 +168,16 @@
                     <span class="w-14 text-right text-xs text-muted">{{ b.uploadedAt ? logTime(b.uploadedAt) : '' }}</span>
                   </li>
                 </ul>
+              </div>
+              <!-- Feedback, crash reports and testers come into the inbox and Contacts (server/utils/revenue/testflightImport.ts). -->
+              <div v-if="tfImport" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-default px-3 py-2 text-xs text-muted">
+                <UIcon name="i-lucide-inbox" class="size-4 shrink-0" />
+                <span class="min-w-0 flex-1">
+                  {{ tfImport.appIds.length ? $t('projectTools.revenue.testflight.importOn', tfImport.imported) : $t('projectTools.revenue.testflight.importOff') }}
+                  <template v-if="tfImport.lastRunAt">· {{ $t('projectTools.revenue.testflight.importLast', { time: logTime(tfImport.lastRunAt) }) }}</template>
+                </span>
+                <span v-if="tfImport.lastError" class="text-error">{{ tfImport.lastError }}</span>
+                <UButton v-if="tfImport.appIds.length" size="xs" color="neutral" variant="soft" icon="i-lucide-refresh-cw" :loading="tfImport.running" :label="$t('projectTools.revenue.testflight.importNow')" @click="runImport" />
               </div>
             </template>
           </section>
@@ -189,7 +202,7 @@
 </template>
 
 <script setup lang="ts">
-import { revenueSource, type RevenueConnection, type TestflightCounts, type TestflightReport } from '#shared/revenue'
+import { revenueSource, type RevenueConnection, type TestflightCounts, type TestflightImport, type TestflightReport } from '#shared/revenue'
 import { REVENUE_RANGES, formatMoney, fromMinor, type RevenueRange, type RevenueReport } from '#shared/stripe'
 import { logTime } from '~/utils/emailStatus'
 
@@ -208,6 +221,8 @@ const testflight = ref<TestflightReport | null>(null)
 const testflightLoading = ref(false)
 const testflightError = ref('')
 const TESTFLIGHT_COUNTS: (keyof TestflightCounts)[] = ['installs', 'sessions', 'crashes', 'invites', 'feedback']
+const tfImport = ref<TestflightImport | null>(null)
+const savingImport = ref(false)
 const adding = ref(false)
 // The source whose setup (webhook details, API example) is open; '' while closed.
 const setupFor = ref('')
@@ -272,10 +287,36 @@ async function loadTestflight() {
   testflightLoading.value = true
   try {
     testflight.value = (await api<{ report: TestflightReport }>('/admin/revenue/testflight', { query: { project: id } })).report
+    await loadImport()
   } catch (e: any) {
     testflightError.value = e?.message || t('projectTools.revenue.testflight.error')
   } finally {
     testflightLoading.value = false
+  }
+}
+async function loadImport() {
+  tfImport.value = (await api<{ import: TestflightImport }>('/admin/revenue/testflight/import', { query: { project: id } })).import
+  // While a run goes, look again every few seconds for its counts.
+  if (tfImport.value.running) setTimeout(() => { void loadImport().catch(() => {}) }, 4000)
+}
+async function toggleImport(appId: string, on: boolean) {
+  if (!tfImport.value) return
+  savingImport.value = true
+  try {
+    const appIds = on ? [...tfImport.value.appIds, appId] : tfImport.value.appIds.filter(a => a !== appId)
+    tfImport.value = (await api<{ import: TestflightImport }>('/admin/revenue/testflight/import', { method: 'PUT', query: { project: id }, body: { appIds } })).import
+  } catch (e: any) {
+    toast.add({ title: e?.message || t('projectTools.revenue.testflight.importError'), color: 'error' })
+  } finally {
+    savingImport.value = false
+  }
+}
+async function runImport() {
+  try {
+    tfImport.value = (await api<{ import: TestflightImport }>('/admin/revenue/testflight/import/run', { method: 'POST', query: { project: id } })).import
+    setTimeout(() => { void loadImport().catch(() => {}) }, 4000)
+  } catch (e: any) {
+    toast.add({ title: e?.message || t('projectTools.revenue.testflight.importError'), color: 'error' })
   }
 }
 async function load() {

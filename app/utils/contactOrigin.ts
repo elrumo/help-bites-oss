@@ -10,7 +10,8 @@ export const ORIGIN_ICONS: Record<ContactOriginType, string> = {
   stripe: 'i-lucide-credit-card',
   api: 'i-lucide-code-xml',
   panel: 'i-lucide-user-plus',
-  feedback: 'i-lucide-lightbulb'
+  feedback: 'i-lucide-lightbulb',
+  testflight: 'i-lucide-plane'
 }
 
 /** "Lead form · Waitlist": the kind, and the form or source by name when we know it. */

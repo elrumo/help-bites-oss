@@ -140,6 +140,49 @@ itself reports; a build Apple no longer has metrics for shows zeros. This is
 TestFlight only: App Store downloads are not read (Apple's Summary Sales report counts
 them under Units, but HelpBites keeps just the proceeds).
 
+### TestFlight import
+
+Each app in the TestFlight section has an **Import feedback** switch (web and native). For the
+apps you turn on, HelpBites reads TestFlight every 30 minutes through the same key and brings in:
+
+- **Feedback** (what testers send with a screenshot from the TestFlight app): a support
+  conversation from the person who sent it, so a reply in the inbox reaches them by email. The
+  first message is their comment, then the app, build, date and the device (model, OS,
+  architecture, battery, connection, locale, time zone, free disk). Up to 4 screenshots are
+  copied into your storage, since Apple's links expire.
+- **Crash reports**: the same, with the crash log attached as a `.txt` link when Apple keeps
+  one (it does not for every crash).
+- **Testers**: everyone on the app's TestFlight with an email becomes a contact (origin
+  `testflight`, tag `testflight`), and so does anyone who sends feedback. Public link testers
+  are anonymous to Apple, so only their feedback brings in an address. Contacts are **never
+  subscribed** to marketing email: joining a beta is not consent to a newsletter. To write to
+  them all, use the `testflight` tag in a segment once they have opted in, or reply one by one.
+
+An app's first import brings in its history (the newest 500 feedback and 500 crash reports)
+without emailing the team; after that each new one notifies like any new message. The same
+report is never imported twice (each conversation keeps `testflight:<Apple's id>` as its
+idempotency key), and a contact that already has the address is reused, so an app user who
+is also a tester stays one person.
+
+```bash
+# which apps import, and what came in so far
+curl "https://YOUR-SUPPORT-HOST/v1/admin/revenue/testflight/import?project=PROJECT_ID" \
+  -H "Authorization: Bearer ak_…"
+
+# choose the apps (the ids from GET /v1/admin/revenue/testflight); [] turns it off
+curl -X PUT "https://YOUR-SUPPORT-HOST/v1/admin/revenue/testflight/import?project=PROJECT_ID" \
+  -H "Authorization: Bearer ak_…" -H "Content-Type: application/json" \
+  -d '{"appIds":["6826364508"]}'
+
+# import now instead of waiting for the next run
+curl -X POST "https://YOUR-SUPPORT-HOST/v1/admin/revenue/testflight/import/run?project=PROJECT_ID" \
+  -H "Authorization: Bearer ak_…"
+```
+
+Each answers `{ import: { appIds, running, lastRunAt, lastError, imported: { feedback, crashes, testers } } }`.
+Choosing apps needs the `projects.manage` permission; reading and *Import now* need `marketing`.
+The MCP tools are `get_testflight_import`, `set_testflight_import` and `run_testflight_import`.
+
 ## Paddle
 
 Create a server-side API key (Paddle → Developer tools → Authentication) that can

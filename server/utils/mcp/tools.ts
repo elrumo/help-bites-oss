@@ -2346,6 +2346,24 @@ export const MCP_TOOLS: readonly McpTool[] = [
     }
   },
   {
+    name: 'get_testflight_import', title: 'TestFlight import settings', readOnly: true, method: 'GET', path: '/v1/admin/revenue/testflight/import',
+    description: 'Which apps of the connected App Store account import their TestFlight feedback, crash reports and testers into the project (`appIds`; empty means off), whether a run is going, when it last ran, its last error and how many feedback reports, crash reports and new tester contacts it has brought in. Returns `{ import }`.',
+    params: { project: projectId }
+  },
+  {
+    name: 'set_testflight_import', title: 'Choose the apps that import from TestFlight', destructive: true, method: 'PUT', path: '/v1/admin/revenue/testflight/import',
+    description: 'Replaces the list of App Store Connect app ids (the `id` of each app in get_testflight_usage) whose TestFlight data comes into the project; an empty list turns it off. Every 30 minutes each feedback and crash report becomes a support conversation from its sender (screenshots copied, crash log linked) and every tester with an email becomes a contact tagged testflight (never subscribed to marketing). An app\'s first import brings in its history without emailing the team. It creates contacts and conversations from real people\'s data: confirm with the user first.',
+    params: {
+      project: { ...projectId, in: 'query' },
+      appIds: { type: 'array', required: true, items: { type: 'string' }, description: 'Up to 10 App Store Connect app ids; [] turns the import off.' }
+    }
+  },
+  {
+    name: 'run_testflight_import', title: 'Import from TestFlight now', method: 'POST', path: '/v1/admin/revenue/testflight/import/run',
+    description: 'Starts a TestFlight import now in the background instead of waiting for the half-hourly run; poll get_testflight_import for `running`. Refused (400) when no app is chosen, 409 while one is running.',
+    params: { project: { ...projectId, in: 'query' } }
+  },
+  {
     name: 'get_stripe_connection', title: 'Is Stripe connected?', readOnly: true, method: 'GET', path: '/v1/admin/stripe',
     description: 'Whether Stripe is connected to the project and how the last sync went, as `{ connection }`: connected, accountName, currency, livemode, status (idle, running or error), lastRunAt, lastError and counts of payments, subscriptions and contacts. The key is never returned.',
     params: { project: projectId }
@@ -2862,7 +2880,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   // ---- the Planning board's settings (same route) -------------------------------------------------------------
   {
     name: 'update_board_settings', title: 'Change a project\'s Planning board settings', destructive: true, method: 'PATCH', path: '/v1/admin/projects/{id}',
-    description: 'Changes the Planning board\'s settings: turning it on, its statuses and labels, the public roadmap\'s layout, whether linked feedback follows item status, and the saved views. ' +
+    description: 'Changes the Planning board\'s settings: turning it on, its statuses and labels, the public roadmap\'s layout, whether linked feedback follows item status, the new-item description template, and the saved views. ' +
       'Partial: only the keys you send inside `board` change, but `statuses` and `labels` REPLACE their whole lists, so read the current ones from list_projects (the project\'s `board` field) and send every one you want to keep. ' +
       'Removing a status or a label does not touch the items that use it, and nothing checks or moves them: an item keeps the old status key, the panel shows it in the default status\'s column, it counts as category open and it stays off the public roadmap until it is moved to a status that exists (move items first with update_board_item when you remove or rename a key; to rename only what people read, keep the key and change `label`). An item keeps a removed label\'s key too. ' +
       'Returns the updated project. Needs the admin role. A bad value is a 400 that names it and nothing is saved. Confirm with the user first.',
@@ -2871,6 +2889,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
       board: { type: 'object', required: true, description: 'The board settings to change. Keys: ' +
         'enabled (boolean: turns Planning on; the public roadmap keeps listing feedback posts until at least one item is public in a planned, active or done status); ' +
         'syncFeedback (boolean, off by default: when an item moves to a status of another category, every feedback post linked to it moves to the feedback board\'s first status of that category, and the post\'s followers get the usual status emails); ' +
+        'template (string, up to 5000 characters of Markdown: what a new item\'s description starts with in the panel, the app and the share sheet; empty for none; create_board_item does not apply it); ' +
         'roadmap: { layout (columns, timeline or list), showLabels (send each item\'s labels to the public roadmap), showDates (send target dates; the timeline layout always does) }, merged key by key; ' +
         'statuses REPLACES the list: [{ key, label, category, color, isDefault }], at least one and at most 40, keys unique. A key is lowercased, anything but a-z, 0-9, - and _ becomes a dash, up to 40 characters; label up to 60 (the key when empty); category is required: open, planned, active, done or closed, and is what the status means (only planned, active and done statuses, and their names, reach the public roadmap; moving an item into done marks it completed); color is neutral, primary, info, success, warning or error (default follows the category); isDefault is true on at most one status, where new items start (the first when none is marked); ' +
         'labels REPLACES the list: [{ key, label, color }], at most 40, keys as above, label up to 60, color as above (default neutral). An empty labels list removes every label; ' +

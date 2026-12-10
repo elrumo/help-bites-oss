@@ -16,7 +16,7 @@ struct ContactOrigin: Codable, Equatable, Sendable {
 
 /// `CONTACT_ORIGIN_TYPES` from shared/contacts.ts with the web's labels (contacts.origin.* in i18n/locales/en.json).
 enum ContactOriginKind: String, CaseIterable, Identifiable {
-  case app, leadForm = "lead_form", signup, csvImport = "import", sync, stripe, api, panel, feedback
+  case app, leadForm = "lead_form", signup, csvImport = "import", sync, stripe, api, panel, feedback, testflight
   var id: String { rawValue }
   var label: String {
     switch self {
@@ -29,6 +29,7 @@ enum ContactOriginKind: String, CaseIterable, Identifiable {
     case .api: String(localized: "API")
     case .panel: String(localized: "Added by hand")
     case .feedback: String(localized: "Feedback import")
+    case .testflight: String(localized: "TestFlight")
     }
   }
   var systemImage: String {
@@ -42,6 +43,7 @@ enum ContactOriginKind: String, CaseIterable, Identifiable {
     case .api: "chevron.left.forwardslash.chevron.right"
     case .panel: "person.badge.plus"
     case .feedback: "lightbulb"
+    case .testflight: "airplane"
     }
   }
   static func label(_ origin: ContactOrigin?, names: [String: String] = [:]) -> String {

@@ -69,10 +69,26 @@ test('frame paths are the in-app source files, innermost first, without bundles 
 
 test('a frame matches one repo path by suffix, either way, or nothing', () => {
   const paths = ['src/utils/cart.ts', 'app/pages/index.vue', 'a/util.ts', 'b/util.ts']
-  expect(matchRepoPath('build/src/utils/cart.ts', paths)).toBe('src/utils/cart.ts')
-  expect(matchRepoPath('pages/index.vue', paths)).toBe('app/pages/index.vue')
+  expect(matchRepoPath('build/src/utils/cart.ts', paths)).toEqual({ path: 'src/utils/cart.ts', score: Infinity, exact: true })
+  expect(matchRepoPath('pages/index.vue', paths)?.path).toBe('app/pages/index.vue')
   expect(matchRepoPath('util.ts', paths)).toBeNull()
   expect(matchRepoPath('missing.ts', paths)).toBeNull()
+})
+
+test('a compiled server chunk finds its source by its trailing folders, the closest repo winning', () => {
+  const frame = 'app/.output/server/chunks/routes/api/ai/billing/summary.get.mjs'
+  const front = matchRepoPath(frame, ['server/api/ai/billing/summary.get.ts', 'server/api/ai/billing/plans.get.ts'])
+  const backend = matchRepoPath(frame, ['server/api/v1/ai/billing/summary.get.ts'])
+  expect(front).toEqual({ path: 'server/api/ai/billing/summary.get.ts', score: 4, exact: false })
+  expect(backend!.score).toBeLessThan(front!.score)
+  // A bare file name is never enough, and two equally close files are ambiguous.
+  expect(matchRepoPath('app/.output/server/chunks/nitro/nitro.mjs', ['src/nitro.ts'])).toBeNull()
+  expect(matchRepoPath('chunks/routes/api/a.get.mjs', ['x/api/a.get.ts', 'y/api/a.get.ts'])).toBeNull()
+})
+
+test('the prompt names the connected repos when none of their files matched', () => {
+  expect(buildErrorPrompt(frameEvent, [], ['acme/web', 'acme/api'])).toContain('acme/web, acme/api) are connected, but no file')
+  expect(buildErrorPrompt(frameEvent, [], [])).not.toContain('connected')
 })
 
 test('repo files join the prompt as untrusted data, windowed around the failing line', () => {

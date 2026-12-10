@@ -257,11 +257,12 @@ func upload(_ data: Data, name: String, token: String) async throws -> [String: 
 
 Pass the returned dictionary in `attachments` when you post.
 
-**Marking up an image.** In the web panel, open an image on a post or item and press *Mark up*: draw on it with the
-pointer or a finger (colours, pen size, Undo) and *Save* uploads the drawn-on PNG through the same upload call and swaps
+**Marking up an image.** In the web panel, click an image on a post or item you are editing and it opens ready to draw
+on (*Cancel* shows it plain): a pen, arrows, boxes and text, with the pointer or a finger (colours, size, Undo), and *Save* uploads the drawn-on PNG through the same upload call and swaps
 it for the original in the list (the original file stays in storage). It reads the image bytes in the browser, so the
 storage behind `S3_PUBLIC_URL` must allow cross-origin reads (`Access-Control-Allow-Origin`), as HelpBites Cloud's does.
-On iPhone and iPad the app uses Apple's Markup instead (the pencil beside an image). There is no API of its own: an
+On iPhone and iPad tapping an image opens it in a PencilKit canvas instead, with the system tool picker (pen, marker,
+pencil, eraser, lasso, ruler, colours, undo), a finger or Apple Pencil, and pinch to zoom; *Done* saves. There is no API of its own: an
 edited picture is just a new upload that replaces the old one in `attachments`.
 
 ## Planning & roadmap
@@ -323,13 +324,18 @@ Project → **Planning** → *Turn on planning*.
 - **Votes.** An item's count is the sum of its linked posts' votes, hidden posts
   left out. People vote on the posts, from the feedback page or from the roadmap.
 - **Settings** — statuses (with the same categories as Feedback),
-  labels, the roadmap's layout and options, and **Sync linked feedback**: when
+  labels, the roadmap's layout and options, a **description template** (Markdown, up to 5,000
+  characters) that every new item's description starts with in the panel, the native app and the
+  share sheet (where what was shared follows it; an untouched template counts as an empty
+  description, so it never writes the title or keeps a draft on its own; the API and MCP do not
+  apply it), and **Sync linked feedback**: when
   an item moves to another status category, each linked post moves to the
   Feedback's first status of that category, exactly as if an admin had
   moved it — so followers get the usual status emails. Off by default.
 
 The settings are the `board` object on `PATCH /v1/admin/projects/:id` (partial:
-`roadmap` merges key by key; `statuses` and `labels` replace their lists).
+`roadmap` merges key by key; `statuses` and `labels` replace their lists; `template` is a string,
+empty for none).
 
 ### From the iOS share sheet
 
@@ -354,8 +360,8 @@ project you used last. Only projects with Planning on are offered.
 - **Markdown tools.** The description fields have *Undo* and *Redo* and format buttons above the keyboard (bold, italic,
   strikethrough, code, link, heading, bulleted and numbered lists, checklist, quote), and selecting text adds a *Format*
   menu to the edit menu with the same actions. The app's *New item* and an item's editor have them too (iPhone and iPad).
-- **Mark up a picture.** The pencil on the full-screen view of an image opens Apple's Markup (pen, shapes, text); *Done*
-  puts the drawn-on picture in place of the original and uploads it again.
+- **Mark up a picture.** Tapping an image opens it to draw on with PencilKit (the system tool picker, pinch to zoom);
+  *Done* puts the drawn-on picture in place of the original and uploads it again, *Cancel* leaves it as it was.
 
 It is a native entry point to the same API, with nothing of its own to call: `GET /v1/admin/projects` (each
 project's board, statuses and labels), `GET /v1/admin/agents`, `GET /v1/feedback`, `POST /v1/feedback/attachments`

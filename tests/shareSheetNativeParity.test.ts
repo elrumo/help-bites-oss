@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ROADMAP_CATEGORIES } from '../shared/board'
+import { BOARD_TEMPLATE_MAX, ROADMAP_CATEGORIES } from '../shared/board'
 import { BOARD_PUBLIC_MAX, BOARD_PUBLIC_RULES, BOARD_TITLE_DEBOUNCE_MS, BOARD_TITLE_INPUT_MAX, BOARD_TITLE_MAX, BOARD_TITLE_RULES, boardPublicPrompt, fallbackBoardTitle } from '../shared/boardTitle'
 import { ITEM_ATTACHMENTS_MAX } from '../shared/itemAttachments'
 import { ATTACHMENT_MAX_BYTES, CONVERSATION_PRIORITIES } from '../shared/support'
@@ -92,4 +92,13 @@ test('the public description AI strings are in both string catalogs, translated'
       for (const locale of ['ca', 'es', 'ja', 'ko', 'zh-Hans']) expect(strings[key]?.localizations?.[locale]?.stringUnit?.value, `${catalog}: "${key}" has no ${locale}`).toBeTruthy()
     }
   }
+})
+
+test('the app and the sheet start a new item from the board\'s description template', () => {
+  const models = read('App/Features/Board/BoardModels.swift')
+  expect(models).toContain('var template: String?')
+  expect(models).toContain(`static let templateMax = ${BOARD_TEMPLATE_MAX}`)
+  expect(read('App/Features/Board/BoardItemEditor.swift')).toContain('description = template')
+  expect(client).toContain('var template: String?')
+  expect(model).toContain('board?.template?.trimmed')
 })

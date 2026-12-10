@@ -1528,6 +1528,7 @@ private struct BoardOptionsSection: View {
           CardRow { FeedbackToggleRow(title: "Show labels", detail: "On roadmap cards.", isOn: roadmapToggle(config.roadmap.showLabels, key: "showLabels")) }
           CardRow(divider: false) { FeedbackToggleRow(title: "Show dates", detail: "Target dates on roadmap cards; the timeline always shows them.", isOn: roadmapToggle(config.roadmap.showDates, key: "showDates")) }
         }
+        BoardTemplateField(store: store, saved: config.template ?? "")
       }
     }
   }
@@ -1543,5 +1544,29 @@ private struct BoardOptionsSection: View {
   private func save(_ patch: [String: JSONValue]) {
     let store = store
     Task { await store.saveBoard(patch) }
+  }
+}
+
+/// What a new item's description starts with, here, on the web and in the share sheet. Saved with its button, since
+/// a keystroke would otherwise patch the project.
+private struct BoardTemplateField: View {
+  let store: BoardStore
+  let saved: String
+  @State private var text: String?
+
+  var body: some View {
+    let current = text ?? saved
+    LabeledField(label: "Description template", hint: "New items start with this text, in the app, the share sheet and the web panel. Leave it empty for a blank description.") {
+      VStack(alignment: .trailing, spacing: 8) {
+        LinearTextEditor(text: Binding(get: { current }, set: { text = String($0.prefix(BoardConfig.templateMax)) }), placeholder: String(localized: "## Problem\n\n## Proposal\n\n## Done when"), minHeight: 120, markdown: true)
+        Button("Save template") {
+          let store = store
+          Task { if await store.saveBoard(["template": .string(current)]) { text = nil } }
+        }
+        .buttonStyle(.lnSecondaryCompact)
+        .disabled(current == saved || store.savingBoard)
+      }
+    }
+    .padding(.top, 10)
   }
 }

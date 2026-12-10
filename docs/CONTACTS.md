@@ -33,7 +33,7 @@ and every email they got.
 | `unsubscribedTopics` | Topics they opted out of; every other topic reaches them while subscribed |
 | `consent` | `{ source, at, ip, ua, formUrl, confirmedAt }` — the proof of opt-in |
 | `sources` | Ids of the database syncs they came from |
-| `origin` | How they first got here, set once when the contact is made: `{ type, id, at }`. `type` is `app` (an identity token or email-only access), `lead_form` (`id`: the form), `signup` (the newsletter form), `import` (a CSV), `sync` (`id`: the source), `stripe`, `api`, `panel` (added by hand) or `feedback` (a feedback import). Shown as **Added via** in the people list |
+| `origin` | How they first got here, set once when the contact is made: `{ type, id, at }`. `type` is `app` (an identity token or email-only access), `lead_form` (`id`: the form), `signup` (the newsletter form), `import` (a CSV), `sync` (`id`: the source), `stripe`, `api`, `panel` (added by hand), `feedback` (a feedback import) or `testflight` (a TestFlight tester or feedback sender, [REVENUE.md](REVENUE.md#testflight-import)). Shown as **Added via** in the people list |
 | `leadForms` | Ids of the [lead forms](FORMS.md) they signed up through |
 
 ## Consent rule

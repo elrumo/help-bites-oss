@@ -13,7 +13,9 @@ repos (the legal wizard's *Suggest from my repos* reads the file list and depend
 
 **What reads them.** AI error notes ([ERRORS.md](ERRORS.md)): when an error
 arrives, HelpBites lists each repo's files at its default branch, matches the
-stack-trace paths by path suffix (a path must match exactly one file), and reads
+stack-trace paths by path suffix (a path must match exactly one file; a compiled
+file such as `.output/server/chunks/routes/api/x.get.mjs` matches its source by its
+trailing folders, so `server/api/x.get.ts`), and reads
 up to 3 of them (100 KB max each; the prompt gets about 80 lines around the
 failing line). The text goes to the AI as untrusted data. Nothing is stored,
 and failures (no repos, GitHub not set up, a repo that is gone) skip silently.

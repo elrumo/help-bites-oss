@@ -72,6 +72,9 @@ watch(issue, async (row) => {
   } finally { if (issue.value === row) loading.value = false }
 }, { immediate: true })
 
+// The saved write-ups load with the page; one that arrives after the panel opened still shows.
+watch(() => props.saved, (saved) => { if (saved && !analysis.value && !analyzing.value) { analysis.value = saved; cached.value = true } })
+
 const analyzing = ref(false)
 async function analyze(refresh: boolean) {
   const row = issue.value

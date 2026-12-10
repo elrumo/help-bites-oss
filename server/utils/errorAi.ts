@@ -11,8 +11,11 @@ In the fix, name the file and show the change as a short diff or code block. If 
 export async function errorPrompt(project: ParseObject, providerId: ErrorProviderId, issueId: string, linkId: string): Promise<{ prompt: string, files: string[] }> {
   const { event } = await errorIssueDetail(project, providerId, issueId, linkId)
   const files = await frameFiles(project, errorFramePaths(flattenEvent(event)))
-  return { prompt: buildErrorPrompt(flattenEvent(event), files), files: files.map(file => `${file.repo}/${file.path}`) }
+  return { prompt: buildErrorPrompt(flattenEvent(event), files, readableRepos(project)), files: files.map(file => `${file.repo}/${file.path}`) }
 }
+
+/** The repos the AI could have read, by name: none when GitHub is not set up on this server. */
+const readableRepos = (project: ParseObject) => githubConfigured() ? projectRepos(project).map(repo => repo.fullName) : []
 
 export type SavedAnalysis = { text: string, files: string[], count: number, at: string | null }
 
@@ -127,7 +130,9 @@ export async function analyzeErrorOverview(project: ParseObject, source: ErrorRe
   // ponytail: top 40 by recency, one line each; add count-weighted ranking if lists get long.
   const list = issues.slice(0, 40).map(issue => `- [${issue.linkLabel}] ${String(issue.title).slice(0, 200)} | at ${String(issue.culprit || '?').slice(0, 120)} | ${issue.level || 'error'} | ${issue.count ?? '?'} events | last seen ${issue.lastSeen || '?'}`).join('\n')
   const code = await topIssueSource(project, issues)
-  const { text, steps } = await generateText({ model: aiSdkModel(route), system: OVERVIEW_SYSTEM, prompt: `Now: ${new Date().toISOString()}\n${issues.length} unresolved errors:\n${list}${code.text}` })
+  const repos = readableRepos(project)
+  const repoLine = !repos.length ? 'No GitHub repos are connected to this project.' : `GitHub repos connected: ${repos.join(', ')}.${code.text ? '' : ' No stack frame of the most frequent errors matched a file in them, so no source is included.'}`
+  const { text, steps } = await generateText({ model: aiSdkModel(route), system: OVERVIEW_SYSTEM, prompt: `Now: ${new Date().toISOString()}\n${repoLine}\n${issues.length} unresolved errors:\n${list}${code.text}` })
   await recordAiSteps(route, steps)
   return await save(text.trim().slice(0, 12_000), code.files, issues.length)
 }

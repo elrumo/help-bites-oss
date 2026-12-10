@@ -419,6 +419,10 @@
     "boardOnDescription": "Elementos, vínculos desde la bandeja de entrada y comentarios, y la hoja de ruta.",
     "syncFeedback": "Sincronizar comentarios vinculados",
     "syncFeedbackDescription": "Cuando un elemento pasa a otra categoría de estado, sus publicaciones vinculadas lo siguen, y sus seguidores reciben los correos habituales.",
+    "template": "Plantilla de descripción",
+    "templateDescription": "Los elementos nuevos empiezan con este texto en el panel, la app y la hoja de compartir. Déjala vacía para una descripción en blanco.",
+    "templateSave": "Guardar plantilla",
+    "templatePlaceholder": "## Problema\n\n## Propuesta\n\n## Hecho cuando",
     "roadmapLayout": "Diseño de la hoja de ruta",
     "layoutColumns": "Columnas por estado",
     "layoutTimeline": "Cronología por trimestre",
@@ -1444,7 +1448,8 @@
       "stripe": "Stripe",
       "api": "API",
       "panel": "Añadido a mano",
-      "feedback": "Importado de comentarios"
+      "feedback": "Importado de comentarios",
+      "testflight": "TestFlight"
     }
   },
   "campaigns": {
@@ -2270,6 +2275,12 @@
     "uploadError": "No se pudo subir ese archivo.",
     "markup": {
       "open": "Anotar",
+      "tool": "Herramienta",
+      "pen": "Lápiz",
+      "arrow": "Flecha",
+      "box": "Recuadro",
+      "text": "Texto",
+      "textPlaceholder": "Escribe y haz clic en la imagen",
       "size": "Grosor del lápiz",
       "undo": "Deshacer",
       "cancel": "Cancelar",
@@ -3464,6 +3475,12 @@
       "recentPayments": "Pagos recientes",
       "testflight": {
         "title": "TestFlight",
+        "importApp": "Importar comentarios",
+        "importOn": "Los comentarios y los informes de fallos llegan a la bandeja de entrada y los testers a Contactos cada 30 minutos: {feedback} comentarios, {crashes} fallos y {testers} testers hasta ahora.",
+        "importOff": "Activa Importar comentarios en una app para traer sus comentarios e informes de fallos de TestFlight a la bandeja de entrada, donde puedes responder por correo, y sus testers a Contactos (nunca suscritos a marketing).",
+        "importLast": "última vez {time}",
+        "importNow": "Importar ahora",
+        "importError": "No se pudo cambiar la importación de TestFlight",
         "note": "Uso beta de las compilaciones más recientes de cada app, según TestFlight.",
         "installs": "Instalaciones",
         "sessions": "Sesiones",

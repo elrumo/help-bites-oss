@@ -60,6 +60,15 @@ struct BoardConfig: Codable, Equatable, Sendable {
   var roadmap: BoardRoadmapOptions
   /// Saved views; absent from a server that predates them.
   var views: [BoardSavedView]?
+  /// Markdown a new item's description starts with (BOARD_TEMPLATE_MAX); absent from a server that predates it.
+  var template: String?
+
+  static let templateMax = 5000
+
+  /// A new item's description that is still the template counts as empty (isUntouchedTemplate).
+  func isUntouchedTemplate(_ description: String) -> Bool {
+    description.trimmingCharacters(in: .whitespacesAndNewlines) == (template ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+  }
 
   /// The categories the public roadmap shows (ROADMAP_CATEGORIES).
   static let roadmapCategories = ["planned", "active", "done"]

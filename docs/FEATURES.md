@@ -354,8 +354,11 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
   above the keyboard, and selected text gets a Format menu (bold, italic, strikethrough, code, link, heading, lists,
   checklist, quote), in the app and the share sheet. A label typed offline waits with its new item and joins the
   board's labels when the item goes up, and unsent text in the new-label field comes back with a draft. An image on an
-  item can be drawn on: Apple's Markup on iPhone and iPad (the editor's pencil, the share sheet's preview) and a canvas
-  *Mark up* in the web viewer; saving replaces the original with the drawn-on copy.
+  item can be drawn on by tapping it: a PencilKit canvas with the system tool picker on iPhone and iPad (the editor and
+  the share sheet) and a canvas with a pen, arrows, boxes and text in the web viewer; saving replaces the original
+  with the drawn-on copy.
+- **Description template.** Planning settings (web and native) keep a Markdown template that every new item's
+  description starts with, in the panel, the app and the share sheet. [FEEDBACK.md](FEEDBACK.md)
   [FEEDBACK.md](FEEDBACK.md#from-the-ios-share-sheet)
 - **Long descriptions.** A description over 20,000 characters (a pasted log) is not refused: the whole text is attached
   to the item as `description.txt` and the description keeps its start and a note. Panel, app, share sheet, API and MCP.
@@ -618,7 +621,8 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
   and the sources add up: Stripe (a restricted key, read hourly), RevenueCat (its
   webhook, so purchases, renewals, refunds and expirations show as they happen),
   the App Store (the Sales and Trends reports: your proceeds, no customers; the same key
-  also shows TestFlight installs, sessions, crashes, invites and feedback per build), Paddle
+  also shows TestFlight installs, sessions, crashes, invites and feedback per build, and can import each app's
+  TestFlight feedback and crash reports into the inbox and its testers into Contacts every 30 minutes), Paddle
   and Lemon Squeezy (an API key, read hourly), and a custom API for anything else
   (Google Play reports, Gumroad, PayPal, past months). Each source connects and
   disconnects on its own and the tab shows what each brought in. A person's page
@@ -919,7 +923,7 @@ it is not part of this repository; a self-hosted server's `/` goes straight to t
   key or switch one; Settings → API keys and the assistant approval page on the web do. The API takes `readOnly`.
 - **Planning on native.** Statuses and labels are reordered with arrow buttons (the web panel drags them), and the
   editor saves with its Save button (Cmd and Return on a keyboard) instead of as you go.
-- **Markdown tools and Markup on the Mac.** The format bar, the Format menu and Apple's Markup are iPhone and iPad
+- **Markdown tools and Markup on the Mac.** The format bar, the Format menu and drawing on images are iPhone and iPad
   only; the Mac app's text view has the system's own undo. A label made offline is kept for a new item only.
 - **Share sheet.** *Add to Planning* is an iPhone and iPad share extension only: the Mac app has none, and the web
   panel has no equivalent (a browser has no share sheet; use *New item* or the API).
