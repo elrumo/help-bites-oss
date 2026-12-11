@@ -23,6 +23,8 @@ You have read-only tools over the project's GitHub repos: find_files, search_cod
 
 const MAX_TOOL_STEPS = 10
 const MAX_TOOL_READS = 8
+// GitHub allows 10 code searches a minute per installation.
+const MAX_TOOL_SEARCHES = 5
 const TOOL_FILE_CHARS = 12_000
 
 /**
@@ -38,6 +40,7 @@ function repoTools(project: ParseObject) {
   const allPaths = () => (trees ||= Promise.all(repos.map(async repo => ({ repo, paths: await repoFilePaths(repo).catch(() => [] as string[]) }))))
   const query = jsonSchema<{ query: string }>({ type: 'object', required: ['query'], properties: { query: { type: 'string' } } })
   let reads = 0
+  let searches = 0
   const tools = {
     find_files: tool({
       description: 'Files in the project\'s repos whose path contains every word of the query (case-insensitive), e.g. "AppDelegate" or "sync service". Returns owner/repo/path lines, at most 50.',
@@ -49,13 +52,18 @@ function repoTools(project: ParseObject) {
       }
     }),
     search_code: tool({
-      description: 'GitHub code search in the project\'s repos (default branch) for words or an identifier, e.g. "DispatchQueue.main.sync" or an error message. Returns owner/repo/path of files that contain it.',
+      description: `GitHub code search in the project's repos (default branch) for words or an identifier, e.g. "DispatchQueue.main" or words of an error message; punctuation is ignored. Returns owner/repo/path of files that contain it. At most ${MAX_TOOL_SEARCHES} searches, one at a time.`,
       inputSchema: query,
       execute: async ({ query }) => {
+        if (searches >= MAX_TOOL_SEARCHES) return `At most ${MAX_TOOL_SEARCHES} searches an analysis: use find_files and read_file.`
+        searches++
         try {
           const hits = await searchRepoCode(repos, String(query || '').slice(0, 200))
-          return hits.length ? hits.join('\n') : 'No matches.'
-        } catch (error) { return `Search failed: ${(error as Error).message}. Try find_files.` }
+          return hits.length ? hits.join('\n') : 'No matches. GitHub code search matches whole words: try fewer or other words, or find_files.'
+        } catch (error) {
+          const message = (error as Error).message
+          return /\b(403|429)\b/.test(message) ? 'GitHub is rate-limiting code search right now; this says nothing about the code. Use find_files and read_file instead.' : `Search failed (${message}): use find_files and read_file instead.`
+        }
       }
     }),
     read_file: tool({
