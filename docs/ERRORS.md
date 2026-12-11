@@ -85,10 +85,12 @@ the release that failed). Only the event's in-app frames count, and a frame is
 used only if its path matches exactly one file across the project's repos. A
 compiled file finds its source by its trailing folders (Nitro's
 `.output/server/chunks/routes/api/a/b.get.mjs` is `server/api/a/b.get.ts`), the
-closest match winning. It is sent as untrusted data, like the event. When repos
-are connected but no frame matched, the AI is told so (with the repo names) rather
-than left to assume there are none. No repos, or GitHub not set up: it is written
-from the event alone.
+closest match winning. It is sent as untrusted data, like the event. The analysis
+and the AI reports can also browse the repos themselves (find files by path, GitHub
+code search, read a file; up to 8 reads and 10 steps), which is how an error with no
+usable frames, such as an unsymbolicated iOS app hang, still gets read against the
+code. The files it read are listed under the analysis. No repos, or GitHub not set
+up: it is written from the event alone.
 
 Add your trackers once in **Settings → Error tracking**: a name, the URL and API
 token (plus the organisation slug for GlitchTip). Add as many servers as you

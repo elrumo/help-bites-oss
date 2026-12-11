@@ -204,10 +204,22 @@ export async function readRepoFile(repo: ProjectRepo, path: string): Promise<str
 }
 
 /** Every file path at the default branch (GitHub truncates the list for huge repos; those just match less). */
-async function repoFilePaths(repo: ProjectRepo): Promise<string[]> {
+export async function repoFilePaths(repo: ProjectRepo): Promise<string[]> {
   const token = await installationToken(repo.installationId)
   const tree = await gh<{ tree: Array<{ path: string, type: string }> }>(`/repos/${repo.fullName}/git/trees/${encodeURIComponent(repo.defaultBranch)}?recursive=1`, token).catch(() => null)
   return (tree?.tree || []).filter(item => item.type === 'blob').map(item => item.path)
+}
+
+/** GitHub code search (default branch only) over a project's repos: `repo/path` hits, best first. One query per installation. */
+export async function searchRepoCode(repos: ProjectRepo[], query: string, max = 20): Promise<string[]> {
+  const byInstallation = new Map<string, ProjectRepo[]>()
+  for (const repo of repos) byInstallation.set(repo.installationId, [...(byInstallation.get(repo.installationId) || []), repo])
+  const found = await Promise.all([...byInstallation].map(async ([installationId, list]) => {
+    const q = `${query} ${list.map(repo => `repo:${repo.fullName}`).join(' ')}`
+    const result = await gh<{ items: Array<{ path: string, repository: { full_name: string } }> }>(`/search/code?per_page=${max}&q=${encodeURIComponent(q)}`, await installationToken(installationId))
+    return result.items.map(item => `${item.repository.full_name}/${item.path}`)
+  }))
+  return found.flat().slice(0, max)
 }
 
 export const MAX_PROMPT_FILES = 3
