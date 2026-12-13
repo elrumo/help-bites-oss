@@ -4607,7 +4607,8 @@
         "select": "Opció",
         "multiselect": "Diverses opcions",
         "checkbox": "Casella",
-        "file": "Pujada de fitxer"
+        "file": "Pujada de fitxer",
+        "rating": "Valoració"
       },
       "moveUp": "Mou amunt",
       "moveDown": "Mou avall",
@@ -4723,7 +4724,8 @@
         "loadError": "No s'han pogut carregar les respostes",
         "deleteConfirm": "Vols eliminar aquesta resposta? No es pot desfer.",
         "deleteError": "No s'ha pogut eliminar la resposta",
-        "downloadError": "No s'han pogut baixar les respostes"
+        "downloadError": "No s'han pogut baixar les respostes",
+        "contact": "Obre el contacte"
       },
       "views": {
         "edit": "Edita",
@@ -4777,7 +4779,9 @@
           "deleteConfirm": "Vols eliminar aquesta revisió? No es pot desfer.",
           "error": "No s’han pogut revisar les respostes",
           "deleteError": "No s’ha pogut eliminar la revisió"
-        }
+        },
+        "average": "Mitjana",
+        "ratingLabel": "Mitjana de {mean} sobre {max}"
       },
       "showAll": "Mostra'ls tots a Contactes",
       "emailThem": "Escriu-los",
@@ -4810,7 +4814,13 @@
         "downloadError": "No s'ha pogut descarregar el fitxer.",
         "deleteError": "No s'ha pogut eliminar el fitxer."
       },
-      "fileKeyHint": "El nom amb què s'envia el fitxer. Els fitxers es guarden en privat per al teu equip, no com a atribut."
+      "fileKeyHint": "El nom amb què s'envia el fitxer. Els fitxers es guarden en privat per al teu equip, no com a atribut.",
+      "ratingMax": "Puntuació màxima",
+      "ratingMaxHint": "Es tria un número de l’1 al {max}.",
+      "optionLabels": "Text visible",
+      "optionLabelsHint": "El que mostra cada opció. Si el deixes buit, mostra la mateixa opció; les respostes guarden l’opció.",
+      "afterSurvey": "Quan algú deixa el seu correu",
+      "afterSurveyHint": "Es converteix en contacte, rep les etiquetes de sota i entra al segment d’aquest formulari. Les respostes sense correu continuen sent anònimes."
     }
   },
   "workspaceSettings": {

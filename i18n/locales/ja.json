@@ -4607,7 +4607,8 @@
         "select": "選択肢",
         "multiselect": "複数選択",
         "checkbox": "チェックボックス",
-        "file": "ファイルのアップロード"
+        "file": "ファイルのアップロード",
+        "rating": "評価"
       },
       "moveUp": "上へ移動",
       "moveDown": "下へ移動",
@@ -4723,7 +4724,8 @@
         "loadError": "回答を読み込めませんでした",
         "deleteConfirm": "この回答を削除しますか？元に戻せません。",
         "deleteError": "回答を削除できませんでした",
-        "downloadError": "回答をダウンロードできませんでした"
+        "downloadError": "回答をダウンロードできませんでした",
+        "contact": "連絡先を開く"
       },
       "views": {
         "edit": "編集",
@@ -4777,7 +4779,9 @@
           "deleteConfirm": "このレビューを削除しますか？元に戻せません。",
           "error": "回答をレビューできませんでした",
           "deleteError": "レビューを削除できませんでした"
-        }
+        },
+        "average": "平均",
+        "ratingLabel": "平均 {mean} / {max}"
       },
       "showAll": "「連絡先」ですべて表示",
       "emailThem": "メールを送る",
@@ -4810,7 +4814,13 @@
         "downloadError": "ファイルをダウンロードできませんでした。",
         "deleteError": "ファイルを削除できませんでした。"
       },
-      "fileKeyHint": "ファイルを送信するときの名前です。ファイルは属性ではなく、チーム専用に非公開で保存されます。"
+      "fileKeyHint": "ファイルを送信するときの名前です。ファイルは属性ではなく、チーム専用に非公開で保存されます。",
+      "ratingMax": "最高点",
+      "ratingMaxHint": "1から{max}までの数字を選びます。",
+      "optionLabels": "表示する文言",
+      "optionLabelsHint": "各選択肢に表示する文言です。空欄の場合は選択肢そのものを表示し、回答には選択肢が保存されます。",
+      "afterSurvey": "メールアドレスが入力されたら",
+      "afterSurveyHint": "連絡先になり、下のタグが付き、このフォームのセグメントに入ります。メールアドレスのない回答は匿名のままです。"
     }
   },
   "workspaceSettings": {

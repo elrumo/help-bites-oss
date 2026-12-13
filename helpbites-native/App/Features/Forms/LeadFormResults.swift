@@ -45,7 +45,7 @@ struct LeadFormResultsView: View {
           GroupHeader(title: "Answers by question", count: results.fields.count).linearRow().padding(.top, 8)
           ForEach(results.fields) { field in
             let saved = form.fields.first { $0.key == field.key }
-            LeadFormResultRow(field: field, options: saved?.options ?? [], hidden: saved?.hidden == true, maxChoices: saved?.maxChoices ?? 0, survey: form.isSurvey).linearRow()
+            LeadFormResultRow(field: field, saved: saved, options: saved?.options ?? [], hidden: saved?.hidden == true, maxChoices: saved?.maxChoices ?? 0, survey: form.isSurvey).linearRow()
           }
           .transition(.opacity)
         }
@@ -206,8 +206,16 @@ struct LeadFormResultsView: View {
     let keys = known.filter { response.answers[$0] != nil } + response.answers.keys.filter { !known.contains($0) }.sorted()
     return keys.compactMap { key in
       guard let value = response.answers[key] else { return nil }
-      let label = form.fields.first { $0.key == key }.map { $0.label.isEmpty ? key : $0.label } ?? key
-      return (key, label, Self.text(value))
+      let field = form.fields.first { $0.key == key }
+      let label = field.map { $0.label.isEmpty ? key : $0.label } ?? key
+      // A choice shows its options' words; a rating its score out of the highest.
+      let shown: String = switch (field?.type, value) {
+      case ("rating", .number(let score)): "\(score.formatted()) / \(field?.max ?? 10)"
+      case (_, .string(let text)): field?.word(for: text) ?? text
+      case (_, .array(let items)): items.map { item in if case .string(let text) = item { field?.word(for: text) ?? text } else { Self.text(item) } }.joined(separator: ", ")
+      default: Self.text(value)
+      }
+      return (key, label, shown)
     }
   }
 
@@ -393,6 +401,8 @@ private struct LeadFormOverview: View {
 /// a number's spread and most common values, or the newest written answers.
 private struct LeadFormResultRow: View {
   let field: LeadFormResults.Field
+  /// The form's field, for what its options say and a rating's highest score.
+  let saved: LeadFormField?
   /// The form's options, to keep their order.
   let options: [String]
   let hidden: Bool
@@ -408,7 +418,14 @@ private struct LeadFormResultRow: View {
         Spacer(minLength: 8)
         Text(field.answered == 1 ? String(localized: "1 answer") : String(localized: "\(field.answered) answers")).font(.lnCaption).foregroundStyle(Theme.textMuted).monospacedDigit()
       }
-      if let counts = field.counts {
+      if field.type == "rating", let counts = field.counts {
+        let most = Swift.max(saved?.max ?? 0, counts.count)
+        if let stats = field.stats {
+          Text(verbatim: String(localized: "Average \(Self.number(stats.mean)) out of \(most)")).font(.lnHeading).foregroundStyle(Theme.textHighlighted).monospacedDigit()
+        }
+        let top = counts.values.max() ?? 0
+        ForEach(counts.keys.sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }, id: \.self) { score in bar(score, counts[score] ?? 0, top: (counts[score] ?? 0) > 0 && counts[score] == top) }
+      } else if let counts = field.counts {
         let top = counts.values.max() ?? 0
         ForEach(bars(counts), id: \.value) { item in bar(item.label, item.count, top: item.count > 0 && item.count == top) }
         if let other = field.other {
@@ -490,6 +507,6 @@ private struct LeadFormResultRow: View {
     }
     let ordered = options.filter { counts[$0] != nil }
     let rest = counts.keys.filter { !ordered.contains($0) }.sorted { (counts[$0] ?? 0, $1) > (counts[$1] ?? 0, $0) }
-    return (ordered + rest).map { ($0, $0, counts[$0] ?? 0) }
+    return (ordered + rest).map { ($0, saved?.word(for: $0) ?? $0, counts[$0] ?? 0) }
   }
 }

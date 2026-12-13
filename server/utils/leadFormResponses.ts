@@ -6,8 +6,10 @@ import { iso, pointerId, type ParseObject } from './parse'
 
 // A questionnaire's responses (lead forms of kind `survey`): one
 // LeadFormResponse row per answered form, with the answers by field key and
-// the language the person used. No contact, address or IP is kept. An app
-// that retries sends the same `clientId`, and the retry keeps nothing new.
+// the language the person used. No IP is kept; an address only when the form
+// has an email field and the person gave one, and then `contact` points at
+// the lead it made (erasing that contact takes both out). An app that retries
+// sends the same `clientId`, and the retry keeps nothing new.
 // Operators read them back a page at a time, added up (tallyLeadResponses) or
 // as CSV.
 
@@ -20,18 +22,21 @@ export function serializeLeadResponse(row: ParseObject): LeadFormResponse {
     formId: pointerId(row.get('form')),
     answers: answers && typeof answers === 'object' && !Array.isArray(answers) ? answers as Record<string, LeadAnswer> : {},
     locale: String(row.get('locale') || ''),
+    ...(row.get('contact') ? { contactId: pointerId(row.get('contact')) } : {}),
     createdAt: iso(row.createdAt)
   }
 }
 
 /**
- * Keeps one response. A `clientId` the form already has keeps nothing new, so
- * a retry lands once. A form at LEAD_FORM_LIMITS.responses answers 402 with
- * `closed` (the form's "closed" words), like a workspace at its contact limit.
+ * Keeps one response and returns it. A `clientId` the form already has keeps
+ * nothing new (the response it has comes back), so a retry lands once. A form
+ * at LEAD_FORM_LIMITS.responses answers 402 with `closed` (the form's "closed"
+ * words), like a workspace at its contact limit.
  */
-export async function storeLeadResponse(project: ParseObject, form: ParseObject, input: { answers: Record<string, LeadAnswer>, locale: string, clientId: string }, closed: string): Promise<void> {
+export async function storeLeadResponse(project: ParseObject, form: ParseObject, input: { answers: Record<string, LeadAnswer>, locale: string, clientId: string }, closed: string): Promise<ParseObject> {
   // ponytail: two requests racing with one clientId can both land; an app retries one at a time.
-  if (input.clientId && await responsesOf(form).equalTo('clientId', input.clientId).first(MASTER)) return
+  const kept = input.clientId ? await responsesOf(form).equalTo('clientId', input.clientId).first(MASTER) : undefined
+  if (kept) return kept
   if (await responsesOf(form).count(MASTER) >= LEAD_FORM_LIMITS.responses) throw createError({ statusCode: 402, statusMessage: closed })
   const row = new (useParse().Object.extend('LeadFormResponse'))() as ParseObject
   row.set('project', project)
@@ -40,6 +45,30 @@ export async function storeLeadResponse(project: ParseObject, form: ParseObject,
   row.set('locale', input.locale)
   if (input.clientId) row.set('clientId', input.clientId)
   await row.save(null, MASTER)
+  return row
+}
+
+/** A response's lead: the contact its email made or found. A retry's response keeps the one it has. */
+export async function linkLeadResponse(response: ParseObject, contact: ParseObject): Promise<void> {
+  if (response.get('contact')) return
+  response.set('contact', contact)
+  await response.save(null, MASTER)
+}
+
+/**
+ * Erasing a contact: the responses it answered stay, as anonymous ones (no
+ * link, no email answer). Returns how many changed.
+ */
+export async function forgetLeadResponses(project: ParseObject, contact: ParseObject): Promise<number> {
+  return await eachBatch(() => new (useParse()).Query('LeadFormResponse').equalTo('project', project).equalTo('contact', contact), async (rows) => {
+    for (const row of rows) {
+      const answers = { ...(row.get('answers') || {}) } as Record<string, unknown>
+      delete answers.email
+      row.set('answers', answers)
+      row.unset('contact')
+    }
+    await useParse().Object.saveAll(rows, MASTER)
+  }, { batchSize: 200 })
 }
 
 export async function countLeadResponses(form: ParseObject): Promise<number> {

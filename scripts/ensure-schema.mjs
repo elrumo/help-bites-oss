@@ -1392,12 +1392,15 @@ const SCHEMAS = {
       form: { type: 'Pointer', targetClass: 'LeadForm' },
       answers: { type: 'Object' },
       locale: { type: 'String' },
-      clientId: { type: 'String' }
+      clientId: { type: 'String' },
+      // The lead its email answer made or found; unset when answered without one (and when that contact is erased).
+      contact: { type: 'Pointer', targetClass: 'EndUser' }
     },
     indexes: {
       form_created: { _p_form: 1, _created_at: -1 },
       form_client: { _p_form: 1, clientId: 1 },
-      project_1: { _p_project: 1 }
+      project_1: { _p_project: 1 },
+      project_contact: { _p_project: 1, _p_contact: 1 }
     }
   },
   // One AI review of a lead form's answers (POST /v1/admin/lead-forms/{id}/reviews): the Markdown,

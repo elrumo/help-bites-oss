@@ -11,8 +11,9 @@ import { safeHttpUrl } from './support'
 // same URL (docs/FORMS.md). A form is written in one language and can carry a
 // translation per language of its words; uploads are files kept privately for
 // the operator. A form of kind `survey` is a questionnaire instead: nobody
-// becomes a contact, each answered form is kept as a response (no address,
-// no IP) and the panel adds them up. Shared by the server, the panel and the
+// becomes a contact, each answered form is kept as a response (no IP) and
+// the panel adds them up; one that has an email field and gets an address
+// also makes that person a lead, linked to the response. Shared by the server, the panel and the
 // embed's contract; the native app ports the limits by hand
 // (tests/leadFormsNativeParity.test.ts).
 
@@ -23,7 +24,9 @@ export const LEAD_FORM_KINDS = ['signup', 'survey'] as const
 export const LEAD_FORM_MAX_LOCALES = 20
 /** A form's key, the name a site asks for it by: lowercase letters, digits and dashes. */
 export const LEAD_FORM_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/
-export const LEAD_FIELD_TYPES = ['email', 'name', 'text', 'textarea', 'number', 'url', 'phone', 'select', 'multiselect', 'checkbox', 'file'] as const
+export const LEAD_FIELD_TYPES = ['email', 'name', 'text', 'textarea', 'number', 'url', 'phone', 'select', 'multiselect', 'checkbox', 'rating', 'file'] as const
+/** A `rating` is a whole number from 1 to its `max`, which is one of these (10 when not given). */
+export const LEAD_RATING_MAX = { min: 3, max: 10, default: 10 } as const
 /** What a file field takes: pictures, documents (PDF, Office, OpenDocument, text), or either plus ZIP archives. */
 export const LEAD_FILE_KINDS = ['images', 'documents', 'any'] as const
 export const LEAD_FORM_FONTS = ['system', 'rounded', 'serif', 'mono'] as const
@@ -45,12 +48,16 @@ export type LeadFormField = {
   label: string
   placeholder: string
   required: boolean
-  /** `select` and `multiselect`. */
+  /** `select` and `multiselect`: the values an answer sends and keeps. */
   options: string[]
+  /** `select` and `multiselect`: what each option shows in the form's own language, by position ('' shows the option itself; empty when none has words of its own). */
+  labels: string[]
   /** `select` and `multiselect`: an "Other" choice where people type their own answer, kept in place of an option. */
   other: boolean
   /** `multiselect`: how many it may pick at most, an "Other" answer included; 0 is no limit. */
   maxChoices: number
+  /** `rating` only (0 otherwise): the highest score, LEAD_RATING_MAX.min to .max; scores start at 1. */
+  max: number
   /** `file` only ('' otherwise): which files it takes, and how large one may be. */
   accept: LeadFileKind | ''
   maxMB: number
@@ -164,10 +171,12 @@ export const DEFAULT_LEAD_SETTINGS: LeadFormSettings = { doubleOptIn: true, conf
 
 /** The words a field shows when the operator leaves its label empty. */
 export const LEAD_FIELD_LABELS: Record<LeadFieldType, string> = {
-  email: 'Email', name: 'Name', text: 'Text', textarea: 'Message', number: 'Number', url: 'Website', phone: 'Phone', select: 'Choose one', multiselect: 'Choose any', checkbox: 'I agree', file: 'Attach a file'
+  email: 'Email', name: 'Name', text: 'Text', textarea: 'Message', number: 'Number', url: 'Website', phone: 'Phone', select: 'Choose one', multiselect: 'Choose any', checkbox: 'I agree', rating: 'Rating', file: 'Attach a file'
 }
 
 export const leadFormKindOf = (value: unknown): LeadFormKind => (value === 'survey' ? 'survey' : 'signup')
+/** Forms whose answers can bring in leads: every signup form, and a questionnaire with an email field (when someone fills it in). */
+export const makesLeads = (form: { kind: LeadFormKind, fields: Array<Pick<LeadFormField, 'type'>> }) => form.kind === 'signup' || form.fields.some(f => f.type === 'email')
 /** Fields whose answer is one or more of their options. */
 export const hasOptions = (f: Pick<LeadFormField, 'type'>) => f.type === 'select' || f.type === 'multiselect'
 
@@ -198,7 +207,7 @@ export function fieldKeyFrom(label: string): string {
 
 const field = (type: LeadFieldType, extra: Partial<LeadFormField> = {}): LeadFormField => ({
   id: newFieldId(), key: type === 'email' || type === 'name' ? type : fieldKeyFrom(extra.label || LEAD_FIELD_LABELS[type]), type, label: LEAD_FIELD_LABELS[type], placeholder: '', required: type === 'email', options: [],
-  accept: type === 'file' ? 'any' : '', maxMB: type === 'file' ? 10 : 0, hidden: false, other: false, maxChoices: 0, ...extra
+  accept: type === 'file' ? 'any' : '', maxMB: type === 'file' ? 10 : 0, hidden: false, other: false, maxChoices: 0, labels: [], max: type === 'rating' ? LEAD_RATING_MAX.default : 0, ...extra
 })
 
 /** A new questionnaire: a question with several answers and one in the person's own words. */
@@ -208,7 +217,7 @@ export function surveyForm(): { fields: LeadFormField[], content: LeadFormConten
       field('multiselect', { key: 'likes', label: 'What do you like most?', options: ['Speed', 'Design', 'Price'], required: true }),
       field('textarea', { key: 'missing', label: 'What is missing?' })
     ],
-    content: { ...DEFAULT_LEAD_CONTENT, title: 'Tell us what you think', description: 'A few quick questions.', buttonLabel: 'Send', successTitle: 'Thank you', successMessage: 'Your answers were sent.', confirmMessage: '' },
+    content: { ...DEFAULT_LEAD_CONTENT, title: 'Tell us what you think', description: 'A few quick questions.', buttonLabel: 'Send', successTitle: 'Thank you', successMessage: 'Your answers were sent.', confirmMessage: 'Your answers were sent. Check your inbox and confirm your email so we can write to you.' },
     style: { ...DEFAULT_LEAD_STYLE }
   }
 }
@@ -287,17 +296,32 @@ export function validateLeadFields(value: unknown, kind: LeadFormKind = 'signup'
     }
     if (keys.has(key)) { errors.push(`${at}: the key "${key}" is used twice`); continue }
     keys.add(key)
-    let options: string[] = []
+    const options: string[] = []
+    let labels: string[] = []
     let maxChoices = 0
     if (type === 'select' || type === 'multiselect') {
       const list = Array.isArray(raw.options) ? raw.options : []
-      options = [...new Set(list.map(o => String(o ?? '').trim().slice(0, LEAD_FORM_LIMITS.option)).filter(Boolean))].slice(0, LEAD_FORM_LIMITS.options)
+      const words = Array.isArray(raw.labels) ? raw.labels : []
+      // Each option keeps the words sent at its position; a blank or repeated option goes, and its words with it.
+      for (const [i, value] of list.entries()) {
+        const option = String(value ?? '').trim().slice(0, LEAD_FORM_LIMITS.option)
+        if (!option || options.includes(option) || options.length >= LEAD_FORM_LIMITS.options) continue
+        const label = String(words[i] ?? '').trim().slice(0, LEAD_FORM_LIMITS.option)
+        options.push(option)
+        labels.push(label === option ? '' : label)
+      }
+      if (!labels.some(Boolean)) labels = []
       if (!options.length) errors.push(`${at}: a choice needs at least one option`)
       if (list.length > LEAD_FORM_LIMITS.options) errors.push(`${at}: at most ${LEAD_FORM_LIMITS.options} options`)
     }
     if (type === 'multiselect' && raw.maxChoices !== undefined && raw.maxChoices !== null) {
       maxChoices = Number(raw.maxChoices)
       if (!Number.isInteger(maxChoices) || maxChoices < 0 || maxChoices > LEAD_FORM_LIMITS.options) { errors.push(`${at}: maxChoices is a whole number from 0 (no limit) to ${LEAD_FORM_LIMITS.options}`); maxChoices = 0 }
+    }
+    let max = 0
+    if (type === 'rating') {
+      max = raw.max === undefined || raw.max === null ? LEAD_RATING_MAX.default : Number(raw.max)
+      if (!Number.isInteger(max) || max < LEAD_RATING_MAX.min || max > LEAD_RATING_MAX.max) { errors.push(`${at}: max is a whole number from ${LEAD_RATING_MAX.min} to ${LEAD_RATING_MAX.max}`); max = LEAD_RATING_MAX.default }
     }
     let accept: LeadFileKind | '' = ''
     let maxMB = 0
@@ -312,15 +336,17 @@ export function validateLeadFields(value: unknown, kind: LeadFormKind = 'signup'
       key,
       type,
       label,
-      placeholder: type === 'checkbox' || hasOptions({ type }) || type === 'file' ? '' : text(raw, 'placeholder', LEAD_FORM_LIMITS.placeholder, errors, `${at}: placeholder`),
+      placeholder: type === 'checkbox' || hasOptions({ type }) || type === 'file' || type === 'rating' ? '' : text(raw, 'placeholder', LEAD_FORM_LIMITS.placeholder, errors, `${at}: placeholder`),
       // A signup's address is what the form is for; nobody can fill in a field they do not see.
       required: type === 'email' && !survey ? true : !hidden && raw.required === true,
       options,
+      labels,
       accept,
       maxMB,
       hidden,
       other: hasOptions({ type }) && raw.other === true,
-      maxChoices
+      maxChoices,
+      max
     })
   }
   if (!survey && !fields.some(f => f.type === 'email')) fields.unshift(field('email', { placeholder: 'you@example.com' }))
@@ -411,11 +437,13 @@ export function leadFieldsOf(value: unknown, kind: LeadFormKind = 'signup'): Lea
     const type = (LEAD_FIELD_TYPES.includes(f.type as LeadFieldType) ? f.type : 'text') as LeadFieldType
     return {
       id: String(f.id || ''), key: String(f.key || ''), type, label: String(f.label || ''), placeholder: String(f.placeholder || ''), required: f.required === true, options: Array.isArray(f.options) ? f.options.map(String) : [],
+      labels: hasOptions({ type }) && Array.isArray(f.labels) ? f.labels.map(l => String(l ?? '')) : [],
       accept: type === 'file' ? (LEAD_FILE_KINDS.includes(f.accept as LeadFileKind) ? f.accept as LeadFileKind : 'any') : '',
       maxMB: type === 'file' ? Number(f.maxMB) || 10 : 0,
       hidden: f.hidden === true,
       other: hasOptions({ type }) && f.other === true,
-      maxChoices: type === 'multiselect' ? Math.max(0, Math.floor(Number(f.maxChoices) || 0)) : 0
+      maxChoices: type === 'multiselect' ? Math.max(0, Math.floor(Number(f.maxChoices) || 0)) : 0,
+      max: type === 'rating' ? Math.min(Math.max(Math.floor(Number(f.max) || LEAD_RATING_MAX.default), LEAD_RATING_MAX.min), LEAD_RATING_MAX.max) : 0
     }
   })
   return kind === 'survey' || fields.some(f => f.type === 'email') ? fields : [field('email'), ...fields]
@@ -440,7 +468,8 @@ export const LEAD_FORM_WORDS = {
     emailSubject: 'Confirm your email for {name}', emailBody: 'Please confirm you want to hear from {name}. If you did not sign up, ignore this message: you will not hear from us.',
     hello: 'Hi {name},', helloThere: 'Hi there,', emailReason: 'You get this email because this address was used to sign up for {name}.',
     tooMany: 'Too many tries. Wait a moment and try again.', failed: 'Something went wrong. Please try again.', offline: 'Could not reach the server. Check your connection and try again.',
-    other: 'Other', otherPlaceholder: 'Type your answer', pickUpTo: 'Pick up to {max}', choiceMax: '{label}: pick up to {max}'
+    other: 'Other', otherPlaceholder: 'Type your answer', pickUpTo: 'Pick up to {max}', choiceMax: '{label}: pick up to {max}',
+    rating: '{label}: pick a number from 1 to {max}'
   },
   es: {
     optional: '(opcional)', invalidEmail: 'Escribe un correo electrónico válido', required: '{label} es obligatorio', tick: '{label}: marca la casilla para continuar',
@@ -452,7 +481,8 @@ export const LEAD_FORM_WORDS = {
     emailSubject: 'Confirma tu correo para {name}', emailBody: 'Confirma que quieres recibir noticias de {name}. Si no te has registrado, ignora este mensaje: no volverás a saber de nosotros.',
     hello: 'Hola, {name}:', helloThere: 'Hola:', emailReason: 'Recibes este correo porque esta dirección se usó para registrarse en {name}.',
     tooMany: 'Demasiados intentos. Espera un momento y vuelve a intentarlo.', failed: 'Algo ha fallado. Vuelve a intentarlo.', offline: 'No se ha podido conectar con el servidor. Comprueba tu conexión y vuelve a intentarlo.',
-    other: 'Otro', otherPlaceholder: 'Escribe tu respuesta', pickUpTo: 'Elige hasta {max}', choiceMax: '{label}: elige hasta {max}'
+    other: 'Otro', otherPlaceholder: 'Escribe tu respuesta', pickUpTo: 'Elige hasta {max}', choiceMax: '{label}: elige hasta {max}',
+    rating: '{label}: elige un número del 1 al {max}'
   },
   ca: {
     optional: '(opcional)', invalidEmail: 'Escriu una adreça electrònica vàlida', required: '{label} és obligatori', tick: '{label}: marca la casella per continuar',
@@ -464,7 +494,8 @@ export const LEAD_FORM_WORDS = {
     emailSubject: 'Confirma el teu correu per a {name}', emailBody: 'Confirma que vols rebre notícies de {name}. Si no t’has registrat, ignora aquest missatge: no en sabràs res més.',
     hello: 'Hola, {name}:', helloThere: 'Hola:', emailReason: 'Reps aquest correu perquè aquesta adreça s’ha fet servir per registrar-se a {name}.',
     tooMany: 'Massa intents. Espera un moment i torna-ho a provar.', failed: 'Alguna cosa ha fallat. Torna-ho a provar.', offline: 'No s’ha pogut connectar amb el servidor. Comprova la connexió i torna-ho a provar.',
-    other: 'Altres', otherPlaceholder: 'Escriu la teva resposta', pickUpTo: 'Tria’n fins a {max}', choiceMax: '{label}: tria’n fins a {max}'
+    other: 'Altres', otherPlaceholder: 'Escriu la teva resposta', pickUpTo: 'Tria’n fins a {max}', choiceMax: '{label}: tria’n fins a {max}',
+    rating: '{label}: tria un número de l’1 al {max}'
   },
   fr: {
     optional: '(facultatif)', invalidEmail: 'Saisissez une adresse e-mail valide', required: '{label} est obligatoire', tick: '{label} : cochez la case pour continuer',
@@ -476,7 +507,8 @@ export const LEAD_FORM_WORDS = {
     emailSubject: 'Confirmez votre e-mail pour {name}', emailBody: 'Confirmez que vous souhaitez recevoir des nouvelles de {name}. Si vous ne vous êtes pas inscrit, ignorez ce message : vous n’entendrez plus parler de nous.',
     hello: 'Bonjour {name},', helloThere: 'Bonjour,', emailReason: 'Vous recevez cet e-mail parce que cette adresse a été utilisée pour s’inscrire à {name}.',
     tooMany: 'Trop de tentatives. Patientez un instant et réessayez.', failed: 'Une erreur est survenue. Veuillez réessayer.', offline: 'Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.',
-    other: 'Autre', otherPlaceholder: 'Saisissez votre réponse', pickUpTo: 'Jusqu’à {max} choix', choiceMax: '{label} : {max} choix au maximum'
+    other: 'Autre', otherPlaceholder: 'Saisissez votre réponse', pickUpTo: 'Jusqu’à {max} choix', choiceMax: '{label} : {max} choix au maximum',
+    rating: '{label} : choisissez un nombre de 1 à {max}'
   },
   de: {
     optional: '(optional)', invalidEmail: 'Gib eine gültige E-Mail-Adresse ein', required: '{label} ist erforderlich', tick: '{label}: Setze das Häkchen, um fortzufahren',
@@ -488,7 +520,8 @@ export const LEAD_FORM_WORDS = {
     emailSubject: 'Bestätige deine E-Mail-Adresse für {name}', emailBody: 'Bitte bestätige, dass du Nachrichten von {name} erhalten möchtest. Wenn du dich nicht angemeldet hast, ignoriere diese Nachricht: Du hörst dann nichts mehr von uns.',
     hello: 'Hallo {name},', helloThere: 'Hallo,', emailReason: 'Du erhältst diese E-Mail, weil diese Adresse für eine Anmeldung bei {name} verwendet wurde.',
     tooMany: 'Zu viele Versuche. Warte einen Moment und versuche es erneut.', failed: 'Etwas ist schiefgelaufen. Bitte versuche es erneut.', offline: 'Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.',
-    other: 'Sonstiges', otherPlaceholder: 'Gib deine Antwort ein', pickUpTo: 'Bis zu {max} auswählen', choiceMax: '{label}: Wähle höchstens {max}'
+    other: 'Sonstiges', otherPlaceholder: 'Gib deine Antwort ein', pickUpTo: 'Bis zu {max} auswählen', choiceMax: '{label}: Wähle höchstens {max}',
+    rating: '{label}: Wähle eine Zahl von 1 bis {max}'
   },
   it: {
     optional: '(facoltativo)', invalidEmail: 'Inserisci un indirizzo email valido', required: '{label} è obbligatorio', tick: '{label}: spunta la casella per continuare',
@@ -500,7 +533,8 @@ export const LEAD_FORM_WORDS = {
     emailSubject: 'Conferma la tua email per {name}', emailBody: 'Conferma che vuoi ricevere notizie da {name}. Se non ti sei iscritto, ignora questo messaggio: non riceverai altro da noi.',
     hello: 'Ciao {name},', helloThere: 'Ciao,', emailReason: 'Ricevi questa email perché questo indirizzo è stato usato per iscriversi a {name}.',
     tooMany: 'Troppi tentativi. Attendi un momento e riprova.', failed: 'Qualcosa è andato storto. Riprova.', offline: 'Impossibile raggiungere il server. Controlla la connessione e riprova.',
-    other: 'Altro', otherPlaceholder: 'Scrivi la tua risposta', pickUpTo: 'Scegli fino a {max}', choiceMax: '{label}: scegli al massimo {max}'
+    other: 'Altro', otherPlaceholder: 'Scrivi la tua risposta', pickUpTo: 'Scegli fino a {max}', choiceMax: '{label}: scegli al massimo {max}',
+    rating: '{label}: scegli un numero da 1 a {max}'
   },
   pt: {
     optional: '(opcional)', invalidEmail: 'Digite um e-mail válido', required: '{label} é obrigatório', tick: '{label}: marque a caixa para continuar',
@@ -512,7 +546,8 @@ export const LEAD_FORM_WORDS = {
     emailSubject: 'Confirme seu e-mail para {name}', emailBody: 'Confirme que você quer receber notícias de {name}. Se você não se cadastrou, ignore esta mensagem: você não receberá mais nada de nós.',
     hello: 'Olá, {name},', helloThere: 'Olá,', emailReason: 'Você está recebendo este e-mail porque este endereço foi usado para se cadastrar em {name}.',
     tooMany: 'Muitas tentativas. Aguarde um momento e tente de novo.', failed: 'Algo deu errado. Tente de novo.', offline: 'Não foi possível conectar ao servidor. Verifique sua conexão e tente de novo.',
-    other: 'Outro', otherPlaceholder: 'Digite sua resposta', pickUpTo: 'Escolha até {max}', choiceMax: '{label}: escolha até {max}'
+    other: 'Outro', otherPlaceholder: 'Digite sua resposta', pickUpTo: 'Escolha até {max}', choiceMax: '{label}: escolha até {max}',
+    rating: '{label}: escolha um número de 1 a {max}'
   },
   ja: {
     optional: '(任意)', invalidEmail: '有効なメールアドレスを入力してください', required: '{label}は必須です', tick: '{label}: 続けるにはチェックを入れてください',
@@ -524,7 +559,8 @@ export const LEAD_FORM_WORDS = {
     emailSubject: '{name}のメールアドレス確認', emailBody: '{name}からのお知らせを受け取るには、メールアドレスを確認してください。心当たりがない場合は、このメールを無視してください。今後ご連絡することはありません。',
     hello: '{name}様', helloThere: 'こんにちは。', emailReason: 'このメールは、このアドレスで{name}への登録があったためお送りしています。',
     tooMany: '試行回数が多すぎます。しばらくしてからもう一度お試しください。', failed: 'エラーが発生しました。もう一度お試しください。', offline: 'サーバーに接続できませんでした。接続を確認して、もう一度お試しください。',
-    other: 'その他', otherPlaceholder: '回答を入力', pickUpTo: '{max}個まで選択', choiceMax: '{label}: 選択できるのは{max}個までです'
+    other: 'その他', otherPlaceholder: '回答を入力', pickUpTo: '{max}個まで選択', choiceMax: '{label}: 選択できるのは{max}個までです',
+    rating: '{label}: 1から{max}までの数字を選んでください'
   },
   ko: {
     optional: '(선택)', invalidEmail: '올바른 이메일 주소를 입력하세요', required: '{label}은(는) 필수입니다', tick: '{label}: 계속하려면 체크하세요',
@@ -536,7 +572,8 @@ export const LEAD_FORM_WORDS = {
     emailSubject: '{name} 이메일 주소를 확인해 주세요', emailBody: '{name}의 소식을 받으려면 이메일 주소를 확인해 주세요. 가입한 적이 없다면 이 메일을 무시하세요. 더 이상 연락드리지 않습니다.',
     hello: '{name}님, 안녕하세요.', helloThere: '안녕하세요.', emailReason: '이 주소로 {name}에 가입 신청이 있어 이 메일을 보내드립니다.',
     tooMany: '시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.', failed: '문제가 발생했습니다. 다시 시도하세요.', offline: '서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.',
-    other: '기타', otherPlaceholder: '답변을 입력하세요', pickUpTo: '최대 {max}개 선택', choiceMax: '{label}: 최대 {max}개까지 선택할 수 있습니다'
+    other: '기타', otherPlaceholder: '답변을 입력하세요', pickUpTo: '최대 {max}개 선택', choiceMax: '{label}: 최대 {max}개까지 선택할 수 있습니다',
+    rating: '{label}: 1부터 {max}까지의 숫자를 선택하세요'
   },
   zh: {
     optional: '(选填)', invalidEmail: '请输入有效的邮箱地址', required: '{label}为必填项', tick: '{label}：请勾选后继续',
@@ -548,7 +585,8 @@ export const LEAD_FORM_WORDS = {
     emailSubject: '确认你在 {name} 的邮箱', emailBody: '请确认你希望收到 {name} 的消息。如果你没有注册，请忽略这封邮件：我们不会再联系你。',
     hello: '{name}，你好：', helloThere: '你好：', emailReason: '你收到这封邮件，是因为有人用这个地址注册了 {name}。',
     tooMany: '尝试次数过多，请稍后再试。', failed: '出了点问题，请重试。', offline: '无法连接服务器，请检查网络后重试。',
-    other: '其他', otherPlaceholder: '输入你的答案', pickUpTo: '最多选 {max} 项', choiceMax: '{label}：最多只能选 {max} 项'
+    other: '其他', otherPlaceholder: '输入你的答案', pickUpTo: '最多选 {max} 项', choiceMax: '{label}：最多只能选 {max} 项',
+    rating: '{label}：请选择 1 到 {max} 之间的数字'
   }
 } as const
 
@@ -671,6 +709,13 @@ export function readLeadSubmission(fields: LeadFormField[], body: Record<string,
         else submission.attributes[f.key] = option
         break
       }
+      case 'rating': {
+        // A whole number from 1 to the field's max: a JSON number, or its digits from a plain form.
+        const n = typeof value === 'number' ? value : /^\d{1,3}$/.test(String(value)) ? Number(value) : Number.NaN
+        if (!Number.isInteger(n) || n < 1 || n > f.max) errors.push(fillWords(say(words.rating), { max: f.max }))
+        else submission.attributes[f.key] = n
+        break
+      }
       case 'textarea': submission.attributes[f.key] = String(value).slice(0, LEAD_FORM_LIMITS.textarea); break
       default: submission.attributes[f.key] = String(value).slice(0, LEAD_FORM_LIMITS.text)
     }
@@ -770,8 +815,8 @@ export type LeadFile = { id: string, formId: string, contactId: string, field: s
 
 // ---- a questionnaire's responses -------------------------------------------------------
 
-/** One answered questionnaire: the answers by field key, and the language the person used. */
-export type LeadFormResponse = { id: string, formId: string, answers: Record<string, LeadAnswer>, locale: string, createdAt: string | null }
+/** One answered questionnaire: the answers by field key, the language the person used, and the contact its email made or found (absent without one). */
+export type LeadFormResponse = { id: string, formId: string, answers: Record<string, LeadAnswer>, locale: string, contactId?: string, createdAt: string | null }
 
 /** What one field's answers add up to. */
 export type LeadFieldResult = {
@@ -781,9 +826,9 @@ export type LeadFieldResult = {
   label: string
   /** Responses that answered it. */
   answered: number
-  /** `select` and `multiselect`: how often each option was picked (every option, 0 included); `checkbox`: `true` and `false`. */
+  /** `select` and `multiselect`: how often each option was picked (every option, 0 included); `checkbox`: `true` and `false`; `rating`: each score from 1 to its max (0 included, a score past a lowered max after). */
   counts?: Record<string, number>
-  /** `number`, once someone answered it. */
+  /** `number` and `rating`, once someone answered it (`mean` is a rating's average). */
   stats?: { min: number, max: number, mean: number, median: number }
   /** `number`: the 50 most common answers, most common first. */
   values?: Array<{ value: number, count: number }>
@@ -839,11 +884,17 @@ export function tallyLeadResponses(fields: LeadFormField[], answers: Array<Recor
         if (f.other) Object.assign(result, { other: own.length, samples: own.slice(0, LEAD_RESULT_SAMPLES) })
       } else if (f.type === 'checkbox') {
         result.counts = { true: given.filter(v => v === true).length, false: given.filter(v => v === false).length }
-      } else if (f.type === 'number') {
+      } else if (f.type === 'number' || f.type === 'rating') {
         const numbers = given.map(Number).filter(Number.isFinite).sort((a, b) => a - b)
         if (numbers.length) {
           const mid = numbers.length >> 1
           result.stats = { min: numbers[0]!, max: numbers.at(-1)!, mean: numbers.reduce((sum, n) => sum + n, 0) / numbers.length, median: numbers.length % 2 ? numbers[mid]! : (numbers[mid - 1]! + numbers[mid]!) / 2 }
+        }
+        if (f.type === 'rating') {
+          const counts: Record<string, number> = Object.fromEntries(Array.from({ length: f.max }, (_, i) => [String(i + 1), 0]))
+          for (const n of numbers) counts[String(n)] = (counts[String(n)] || 0) + 1
+          result.counts = counts
+          return result
         }
         const often = new Map<number, number>()
         for (const n of numbers) often.set(n, (often.get(n) || 0) + 1)
@@ -909,7 +960,8 @@ export function leadReviewPrompt(form: { name: string, kind: LeadFormKind, field
     const f = fields.find(field => field.key === r.key)
     const head = `- ${r.label} [${r.key}, ${r.type}${f?.hidden ? ', hidden: sent by the app' : ''}]: ${r.answered} of ${results.total} answered`
     if (r.type === 'checkbox' && r.counts) return `${head}; yes ${r.counts.true || 0}, no ${r.counts.false || 0}`
-    if (r.counts) return `${head}; ${Object.entries(r.counts).map(([option, n]) => `"${option}" ${n}`).join(', ')}${r.other !== undefined ? `, typed their own (Other) ${r.other}` : ''}${f?.maxChoices ? `; pick up to ${f.maxChoices}` : ''}`
+    if (r.type === 'rating' && r.counts) return `${head}; scores 1 to ${f?.max || 10}${r.stats ? `, average ${Math.round(r.stats.mean * 100) / 100}` : ''}; ${Object.entries(r.counts).map(([score, n]) => `${score}: ${n}`).join(', ')}`
+    if (r.counts) return `${head}; ${Object.entries(r.counts).map(([option, n]) => `"${f?.labels[f.options.indexOf(option)] || option}" ${n}`).join(', ')}${r.other !== undefined ? `, typed their own (Other) ${r.other}` : ''}${f?.maxChoices ? `; pick up to ${f.maxChoices}` : ''}`
     if (r.stats) return `${head}; min ${r.stats.min}, median ${r.stats.median}, mean ${Math.round(r.stats.mean * 100) / 100}, max ${r.stats.max}`
     return head
   })
@@ -1045,7 +1097,7 @@ export function leadFormTexts(content: LeadFormContent, fields: LeadFormField[])
       const value = key === 'label' ? f.label || LEAD_FIELD_LABELS[f.type] : f[key]
       if (value.trim()) out[`${f.id}.${key}`] = value
     }
-    if (hasOptions(f)) f.options.forEach((option, i) => { if (option.trim()) out[`${f.id}.options.${i}`] = option })
+    if (hasOptions(f)) f.options.forEach((option, i) => { const shown = f.labels[i] || option; if (shown.trim()) out[`${f.id}.options.${i}`] = shown })
   }
   return out
 }
@@ -1089,7 +1141,7 @@ export function localizeLeadForm(content: LeadFormContent, fields: LeadFormField
         ...f,
         label: words?.label || f.label,
         placeholder: words?.placeholder || f.placeholder,
-        optionLabels: f.options.map((option, i) => words?.options?.[i] || option)
+        optionLabels: f.options.map((option, i) => words?.options?.[i] || f.labels[i] || option)
       }
     })
   }
@@ -1101,6 +1153,7 @@ export function leadOptionAliases(fields: LeadFormField[], translations: LeadFor
   for (const f of fields) {
     if (!hasOptions(f)) continue
     const map: Record<string, string> = {}
+    f.labels.forEach((label, i) => { if (label && f.options[i] && !f.options.includes(label)) map[label] = f.options[i]! })
     for (const translation of Object.values(translations)) translation.fields[f.id]?.options?.forEach((label, i) => { if (label && f.options[i] && !f.options.includes(label)) map[label] = f.options[i]! })
     if (Object.keys(map).length) out[f.key] = map
   }

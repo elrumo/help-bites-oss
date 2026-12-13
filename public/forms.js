@@ -43,7 +43,7 @@
  * Restyle it from your CSS with variables on .help-bites-form
  * (--hb-form-accent, -on-accent, -bg, -text, -muted, -border, -input-bg,
  * -radius, -font, -gap, -max-width) or parts (::part(form), title,
- * description, fields, field, label, input, choices, choice, hint, button,
+ * description, fields, field, label, input, choices, choice, rating, hint, button,
  * footnote, success, error).
  * Every outcome is also a `helpbites:form` event on window. The data is
  * GET /v1/forms/{pk}/{key}, and answers are posted to the same URL, if you
@@ -183,6 +183,9 @@
       + '.choice input:focus-visible + span{box-shadow:0 0 0 3px color-mix(in srgb,var(--_accent) 22%,transparent)}'
       + '.choice input:disabled + span{opacity:.45;cursor:not-allowed}'
       + '.own[hidden]{display:none}'
+      + '.rating{flex-wrap:nowrap;gap:6px}'
+      + '.rating .choice{flex:1 1 0;min-width:0}'
+      + '.rating .choice span{justify-content:center;width:100%;padding:0;border-radius:calc(var(--_r) * .6);font-variant-numeric:tabular-nums}'
       + '.button{height:44px;padding:0 20px;border:0;border-radius:calc(var(--_r) * .75);background:var(--_accent);color:var(--_on);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;transition:transform .12s ease,filter .15s,opacity .15s}'
       + '.stacked .button{width:100%;margin-top:4px}'
       + '.inline .button{flex:0 0 auto}'
@@ -298,6 +301,30 @@
       if (own) group.appendChild(own)
       return group
     }
+    if (f.type === 'rating') {
+      // A chip per score, 1 to max, under one name: the one picked is the answer.
+      var scale = el('div', 'field wide group', 'field')
+      scale.setAttribute('role', 'radiogroup')
+      var head = text('span', 'label', 'label', label)
+      head.id = id
+      if (!f.required) head.appendChild(text('small', '', '', ' ' + W.optional))
+      scale.setAttribute('aria-labelledby', id)
+      var scores = el('div', 'choices rating', 'rating')
+      for (var n = 1; n <= (f.max || 10); n++) {
+        var score = el('label', 'choice', 'choice')
+        var radio = el('input')
+        radio.type = 'radio'
+        radio.name = f.key
+        radio.value = String(n)
+        radio.required = !!f.required
+        score.appendChild(radio)
+        score.appendChild(text('span', '', '', String(n)))
+        scores.appendChild(score)
+      }
+      scale.appendChild(head)
+      scale.appendChild(scores)
+      return scale
+    }
     if (f.type === 'checkbox') {
       var box = el('label', 'field check', 'field')
       var c = el('input', '', 'input')
@@ -391,7 +418,8 @@
       box.appendChild(text('span', 'tick', '', '✓'))
       var words2 = el('div')
       words2.appendChild(text('p', 'title', 'title', w.successTitle))
-      var message = pending ? w.confirmMessage : w.successMessage
+      // A questionnaire with no words of its own for "confirm your email" keeps its thank-you.
+      var message = pending ? w.confirmMessage || (form.kind === 'survey' ? w.successMessage : '') : w.successMessage
       if (message) words2.appendChild(text('p', 'description', 'description', message))
       box.appendChild(words2)
       root.appendChild(box)
@@ -441,6 +469,7 @@
         // One box comes back as itself, several as a list; "Other" as what was typed under it.
         var typed = formEl.elements[f.key + OWN]
         var own = function (v) { return v === OTHER ? (typed ? typed.value.trim() : '') : v }
+        if (f.type === 'rating') { values[f.key] = input.value ? Number(input.value) : ''; return }
         if (f.type === 'multiselect') { values[f.key] = [].filter.call(input.length === undefined ? [input] : input, function (c) { return c.checked }).map(function (c) { return own(c.value) }).filter(Boolean); return }
         values[f.key] = f.type === 'checkbox' ? input.checked : own(input.value)
       })

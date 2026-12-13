@@ -177,7 +177,7 @@ struct LeadFormScreen: View {
         OnboardingTextField(label: "Button", text: draft.content.buttonLabel, limit: LeadFormLimits.button)
         OnboardingTextField(label: survey ? "After answering" : "After signing up", text: draft.content.successTitle, limit: LeadFormLimits.title)
         OnboardingTextField(label: "Thank-you message", text: draft.content.successMessage, limit: LeadFormLimits.message)
-        if draft.wrappedValue.settings.doubleOptIn && !survey {
+        if draft.wrappedValue.settings.doubleOptIn && draft.wrappedValue.makesLeads {
           OnboardingTextField(label: "While they confirm", text: draft.content.confirmMessage, limit: LeadFormLimits.message)
         }
         OnboardingTextField(label: "Small print", text: draft.content.footnote, limit: LeadFormLimits.message, placeholder: String(localized: "Optional: a privacy line"))
@@ -208,7 +208,7 @@ struct LeadFormScreen: View {
         }
       }
 
-      if survey {
+      if !draft.wrappedValue.makesLeads {
         LegalPanel("After someone answers") {
           Text("Their answers are kept as one response, without a contact, IP address or user agent. A retry with the same clientId counts once.").font(.lnCaption).foregroundStyle(Theme.textMuted)
           redirectField(draft)
@@ -243,8 +243,9 @@ struct LeadFormScreen: View {
 
   /// Double opt-in, the emails, the sequence and the tags: sign-up forms only.
   private func signupSettings(_ draft: Binding<LeadFormDraft>) -> some View {
-    LegalPanel("After someone signs up") {
-      Text("They become a contact, get the tags below and join this form's segment.").font(.lnCaption).foregroundStyle(Theme.textMuted)
+    let survey = draft.wrappedValue.isSurvey
+    return LegalPanel(survey ? "After someone leaves their email" : "After someone signs up") {
+      Text(survey ? "They become a contact, get the tags below and join this form's segment. Answers without an email stay anonymous." as LocalizedStringKey : "They become a contact, get the tags below and join this form's segment.").font(.lnCaption).foregroundStyle(Theme.textMuted)
       toggle("Ask them to confirm their email", "They get an email with a link and are pending until they click it. The welcome email and the sequence wait for that.", isOn: draft.settings.doubleOptIn)
       if draft.wrappedValue.settings.doubleOptIn {
         picker("Confirmation email", "A template with a {{confirmUrl}} button.", none: "HelpBites' own", selection: draft.settings.confirmTemplate, items: templates.map { (id: $0.ref, title: $0.title) })
@@ -327,9 +328,11 @@ struct LeadFormScreen: View {
         case "checkbox": return "  <label><input type=\"checkbox\" name=\"\(f.key)\"\(required)> \(f.label)</label>"
         case "textarea": return "  <textarea name=\"\(f.key)\" placeholder=\"\(hint)\"\(required)></textarea>"
         // "Other" is one more box under the field's name: the server keeps what is typed there in place of an option.
-        case "select": return "  <select name=\"\(f.key)\"\(f.other ? "" : required)>\n    <option value=\"\">\(f.label)</option>\n" + f.options.map { "    <option>\($0)</option>" }.joined(separator: "\n") + "\n  </select>" + (f.other ? "\n" + Self.otherInput(f.key, "  ") : "")
+        case "select": return "  <select name=\"\(f.key)\"\(f.other ? "" : required)>\n    <option value=\"\">\(f.label)</option>\n" + f.options.indices.map { "    <option value=\"\(f.options[$0])\">\(f.word($0))</option>" }.joined(separator: "\n") + "\n  </select>" + (f.other ? "\n" + Self.otherInput(f.key, "  ") : "")
         // Several boxes under one name: the form sends it once per ticked option.
-        case "multiselect": return "  <fieldset>\n    <legend>\(f.label)</legend>\n" + f.options.map { "    <label><input type=\"checkbox\" name=\"\(f.key)\" value=\"\($0)\"> \($0)</label>" }.joined(separator: "\n") + (f.other ? "\n" + Self.otherInput(f.key, "    ") : "") + "\n  </fieldset>"
+        case "multiselect": return "  <fieldset>\n    <legend>\(f.label)</legend>\n" + f.options.indices.map { "    <label><input type=\"checkbox\" name=\"\(f.key)\" value=\"\(f.options[$0])\"> \(f.word($0))</label>" }.joined(separator: "\n") + (f.other ? "\n" + Self.otherInput(f.key, "    ") : "") + "\n  </fieldset>"
+        // One radio per score under the field's name.
+        case "rating": return "  <fieldset>\n    <legend>\(f.label)</legend>\n" + (1...Swift.max(f.max, 1)).map { "    <label><input type=\"radio\" name=\"\(f.key)\" value=\"\($0)\"\(required)> \($0)</label>" }.joined(separator: "\n") + "\n  </fieldset>"
         default: return "  <input type=\"\(["email": "email", "number": "number", "url": "url", "phone": "tel"][f.type] ?? "text")\" name=\"\(f.key)\" placeholder=\"\(hint)\"\(required)>"
         }
       }
@@ -361,6 +364,7 @@ struct LeadFormScreen: View {
         case "name": "\"Ada Lovelace\""
         case "checkbox": "true"
         case "number": "3"
+        case "rating": "\(Swift.min(8, f.max))"
         case "select": "\"\(f.options.first ?? "")\""
         case "multiselect": "[" + f.options.prefix(2).map { "\"\($0)\"" }.joined(separator: ",") + "]"
         default: "\"…\""
@@ -464,9 +468,19 @@ private struct LeadFieldCard: View {
         LabeledField(label: "Options", hint: field.type == "multiselect" ? "Comma-separated, up to \(LeadFormLimits.options). People pick any number of them." : "Comma-separated, up to \(LeadFormLimits.options).") {
           TextField("Founder, Developer, Other", text: Binding(
             get: { field.options.joined(separator: ", ") },
-            set: { field.options = Array($0.split(separator: ",").map { String($0.trimmingCharacters(in: .whitespaces).prefix(LeadFormLimits.option)) }.filter { !$0.isEmpty }.prefix(LeadFormLimits.options)) }
+            set: { field.setOptions(Array($0.split(separator: ",").map { String($0.trimmingCharacters(in: .whitespaces).prefix(LeadFormLimits.option)) }.filter { !$0.isEmpty }.prefix(LeadFormLimits.options))) }
           ))
           .textFieldStyle(.linear)
+        }
+        if !field.options.isEmpty {
+          LabeledField(label: "Words shown", hint: "What each option says. Left empty, it shows the option itself; answers keep the option.") {
+            VStack(spacing: 6) {
+              ForEach(field.options.indices, id: \.self) { i in
+                TextField(field.options[i], text: Binding(get: { field.ownWord(i) }, set: { field.setLabel(i, $0) }))
+                  .textFieldStyle(.linear)
+              }
+            }
+          }
         }
         Toggle(isOn: $field.other) {
           VStack(alignment: .leading, spacing: 2) {
@@ -483,6 +497,14 @@ private struct LeadFieldCard: View {
           VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: field.maxChoices == 0 ? String(localized: "Most choices: no limit") : String(localized: "Most choices: \(field.maxChoices)")).font(.lnRow).foregroundStyle(Theme.text).monospacedDigit()
             Text(verbatim: field.maxChoices == 0 ? String(localized: "0: no limit.") : String(localized: "People can pick up to \(field.maxChoices).")).font(.lnCaption).foregroundStyle(Theme.textMuted)
+          }
+        }
+      }
+      if field.type == "rating" {
+        Stepper(value: $field.max, in: LeadFormLimits.ratingMax) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Highest score: \(field.max)").font(.lnRow).foregroundStyle(Theme.text).monospacedDigit()
+            Text("People pick a number from 1 to \(field.max).").font(.lnCaption).foregroundStyle(Theme.textMuted)
           }
         }
       }
@@ -559,6 +581,17 @@ struct LeadFormPreview: View {
             ForEach(words.fields) { field in
               if field.type == "checkbox" {
                 Label(field.label, systemImage: "square").font(.callout).foregroundStyle(Theme.text)
+              } else if field.type == "rating" {
+                VStack(alignment: .leading, spacing: 6) {
+                  Text(field.label + (field.required ? "" : String(localized: " (optional)"))).font(.caption.weight(.medium)).foregroundStyle(Theme.textToned)
+                  HStack(spacing: 4) {
+                    ForEach(1...Swift.max(field.max, 1), id: \.self) { score in
+                      Text(verbatim: "\(score)").font(.callout).monospacedDigit().foregroundStyle(Theme.text)
+                        .frame(maxWidth: .infinity, minHeight: Metrics.scaled(36))
+                        .overlay(RoundedRectangle(cornerRadius: radius * 0.6).strokeBorder(Theme.border))
+                    }
+                  }
+                }
               } else if field.type == "multiselect" {
                 VStack(alignment: .leading, spacing: 6) {
                   Text(field.label + (field.required ? "" : String(localized: " (optional)")) + (field.maxChoices > 0 ? " · " + String(localized: "Pick up to \(field.maxChoices)") : "")).font(.caption.weight(.medium)).foregroundStyle(Theme.textToned)

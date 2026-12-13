@@ -4607,7 +4607,8 @@
         "select": "선택",
         "multiselect": "복수 선택",
         "checkbox": "체크박스",
-        "file": "파일 업로드"
+        "file": "파일 업로드",
+        "rating": "평점"
       },
       "moveUp": "위로 이동",
       "moveDown": "아래로 이동",
@@ -4723,7 +4724,8 @@
         "loadError": "응답을 불러올 수 없습니다",
         "deleteConfirm": "이 응답을 삭제할까요? 되돌릴 수 없습니다.",
         "deleteError": "응답을 삭제할 수 없습니다",
-        "downloadError": "응답을 다운로드할 수 없습니다"
+        "downloadError": "응답을 다운로드할 수 없습니다",
+        "contact": "연락처 열기"
       },
       "views": {
         "edit": "편집",
@@ -4777,7 +4779,9 @@
           "deleteConfirm": "이 검토를 삭제할까요? 되돌릴 수 없습니다.",
           "error": "답변을 검토할 수 없습니다",
           "deleteError": "검토를 삭제할 수 없습니다"
-        }
+        },
+        "average": "평균",
+        "ratingLabel": "평균 {mean} / {max}"
       },
       "showAll": "연락처에서 모두 보기",
       "emailThem": "이메일 보내기",
@@ -4810,7 +4814,13 @@
         "downloadError": "파일을 다운로드할 수 없습니다.",
         "deleteError": "파일을 삭제할 수 없습니다."
       },
-      "fileKeyHint": "파일을 보낼 때 쓰는 이름입니다. 파일은 속성이 아니라 팀만 볼 수 있도록 비공개로 보관됩니다."
+      "fileKeyHint": "파일을 보낼 때 쓰는 이름입니다. 파일은 속성이 아니라 팀만 볼 수 있도록 비공개로 보관됩니다.",
+      "ratingMax": "최고 점수",
+      "ratingMaxHint": "1부터 {max}까지의 숫자를 고릅니다.",
+      "optionLabels": "표시할 문구",
+      "optionLabelsHint": "각 선택지에 표시할 문구입니다. 비워 두면 선택지 자체가 표시되고, 응답에는 선택지가 저장됩니다.",
+      "afterSurvey": "누군가 이메일을 남기면",
+      "afterSurveyHint": "연락처가 되어 아래 태그를 받고 이 양식의 세그먼트에 들어갑니다. 이메일이 없는 응답은 익명으로 남습니다."
     }
   },
   "workspaceSettings": {

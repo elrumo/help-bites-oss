@@ -641,10 +641,16 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
 - **Questionnaires.** A form that collects answers without signing anyone up: each
   answered form is kept as a response (no contact, no address or IP), one per
   `clientId` so an app's retry counts once. They are listed newest first and
-  exported as CSV; the API and MCP read the same. Web and native.
+  exported as CSV; the API and MCP read the same. Add an email field and whoever
+  leaves an address also becomes a contact, tagged and in the form's segment, with
+  double opt-in when it is on; answers without one stay anonymous. Web and native.
+- **Ratings.** A rating asks for a whole number from 1 to a highest score of 3 to
+  10, drawn as a row of buttons; Results shows the average and a bar per score.
 - **Choices with your own answer.** A choice or a multiple choice can add
   **Other**, where people type their own answer, and a multiple choice can cap
-  how many it may pick. The script, the hosted page and the Swift snippet draw both.
+  how many it may pick. Options can show words of their own while answers keep
+  the option, so renaming what people read never splits the results. The script,
+  the hosted page and the Swift snippet draw all of it.
 - **Results and AI reviews.** Every form opens on **Edit** or **Results**. Results
   has an overview (this week against the last, 30 days by day, the latest and
   first answer, languages, how complete answers are), each question added up

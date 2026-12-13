@@ -3,19 +3,20 @@ import { createError, getHeader, getQuery, getRouterParam, type H3Event } from '
 import { extractTemplateVariables } from '#shared/email/placeholders'
 import {
   DEFAULT_LEAD_SETTINGS, DEFAULT_LEAD_STYLE, LEAD_FIELD_LABELS, LEAD_FILE_EXTENSIONS, LEAD_FORM_KEY, LEAD_FORM_KINDS, LEAD_FORM_WORDS, LEAD_FORM_LIMITS, LEAD_FORM_MAX_LOCALES, LEAD_FORM_PRESETS, checkLeadFiles, fillWords,
-  leadFieldsOf, leadFormKeyFrom, leadFormKindOf, leadFormLocaleOf, leadFormTexts, leadFormWords, leadOptionAliases, leadTranslationFromTexts, leadTranslationTexts, leadTranslationsOf, localizeLeadForm,
+  leadFieldsOf, leadFormKeyFrom, leadFormKindOf, makesLeads, leadFormLocaleOf, leadFormTexts, leadFormWords, leadOptionAliases, leadTranslationFromTexts, leadTranslationTexts, leadTranslationsOf, localizeLeadForm,
   normalizeLeadContent, normalizeLeadSettings, normalizeLeadStyle, presetForm, readLeadSubmission, surveyForm, validateLeadContent, validateLeadFields, validateLeadSettings, validateLeadStyle,
   validateLeadTranslations, type AcceptedLeadFile, type LeadFile, type LeadForm, type LeadFormKind, type LeadFormPreset, type LeadFormSettings, type LeadFormWords, type PublicLeadField,
   type PublicLeadForm, type UploadedLeadFile
 } from '#shared/leadForms'
+import type { ContactInput } from '#shared/contacts'
 import { matchLocale, normalizeLocale, parseAcceptLanguage } from '#shared/locales'
 import { ALL_LEADS_SEGMENT, leadFormSegmentFilter } from '#shared/segments'
 import type { PoweredBy } from './branding'
 import { campaignEmails, publicBaseUrl, snapshotCampaign } from './campaigns'
-import { contactQuery, findContactBy, saveContact, upsertContacts } from './contacts'
+import { contactQuery, findContactBy, saveContact, upsertContacts, type ContactWriteOptions } from './contacts'
 import { deliverEmails, type EmailActor } from './emailDelivery'
 import { findProjectEmail } from './emails'
-import { countLeadResponses, storeLeadResponse } from './leadFormResponses'
+import { countLeadResponses, linkLeadResponse, storeLeadResponse } from './leadFormResponses'
 import { escapeHtml } from './messageEmail'
 import { messagePage, pageBrand, renderMarketingPage, type PageBrand } from './marketingPages'
 import { MASTER, iso, pointerId, useParse, type ParseObject } from './parse'
@@ -37,8 +38,12 @@ import { readTargetLocales, translateMissing } from './translate'
 // lead is `pending` until they press the button behind the link in the
 // confirmation email; then (or right away without it) the form's welcome email
 // goes out once and they start its sequence. A questionnaire (kind `survey`)
-// makes no contact and no segment: each answered form is a LeadFormResponse
-// (server/utils/leadFormResponses.ts).
+// keeps each answered form as a LeadFormResponse
+// (server/utils/leadFormResponses.ts). One with an email field makes the
+// person who fills it in a lead as above (the same consent rules, tags,
+// segment, confirmation and welcome email; the answers stay in the response,
+// which points at the contact); answered without an address it stays
+// anonymous and makes no contact.
 //
 // A form is written in one language (`locale`) and may carry a translation per
 // language: visitors get the one they ask for (`?locale=`, `locale` in the
@@ -250,6 +255,10 @@ export async function translateLeadForm(ctx: MemberContext, row: ParseObject, bo
 }
 
 const segmentName = (formName: string) => `Leads · ${formName}`.slice(0, 80)
+const formShape = (row: ParseObject) => {
+  const kind = leadFormKindOf(row.get('kind'))
+  return { kind, fields: leadFieldsOf(row.get('fields'), kind) }
+}
 
 /**
  * The form's own segment (everyone who came through it) and, with the
@@ -303,18 +312,18 @@ export async function createLeadForm(project: ParseObject, body: Record<string, 
   }
   await applyInput(project, row, { ...body, name: undefined, kind: undefined })
   await row.save(null, MASTER)
-  // A questionnaire brings in no contacts, so it has no segment.
-  if (kind === 'signup') await ensureLeadSegments(project, row, !existing.some(f => leadFormKindOf(f.get('kind')) === 'signup'))
+  // A questionnaire without an email field brings in no contacts, so it has no segment.
+  if (makesLeads(formShape(row))) await ensureLeadSegments(project, row, !existing.some(f => makesLeads(formShape(f))))
   return row
 }
 
 export async function updateLeadForm(project: ParseObject, row: ParseObject, body: Record<string, unknown>): Promise<void> {
   const before = String(row.get('name') || '')
-  const wasSurvey = leadFormKindOf(row.get('kind')) === 'survey'
+  const leadless = !makesLeads(formShape(row))
   await applyInput(project, row, body)
   await row.save(null, MASTER)
-  // A questionnaire turned into a signup form gets the segment it never had.
-  if (wasSurvey && leadFormKindOf(row.get('kind')) === 'signup' && !row.get('segment')) await ensureLeadSegments(project, row, false)
+  // A questionnaire that starts bringing in leads (it became a signup form, or got an email field) gets the segment it never had.
+  if (leadless && makesLeads(formShape(row)) && !row.get('segment')) await ensureLeadSegments(project, row, false)
   // The form's segment follows a rename, unless the operator named it themselves.
   const name = String(row.get('name') || '')
   if (name !== before && row.get('segment')) {
@@ -366,7 +375,8 @@ export function toPublicLeadForm(project: ParseObject, row: ParseObject, wanted:
     content,
     style: { ...form.style, accent: form.style.accent || finished.light.accent },
     look: finished,
-    doubleOptIn: form.kind === 'signup' && form.settings.doubleOptIn,
+    // A questionnaire asks to confirm only an address someone gives it.
+    doubleOptIn: makesLeads(form) && form.settings.doubleOptIn,
     project: { name: look.name, logoUrl: look.logoUrl },
     words: { other: words.other, otherPlaceholder: words.otherPlaceholder, pickUpTo: words.pickUpTo }
   }
@@ -408,7 +418,9 @@ function closedAtLimit(words: LeadFormWords) {
  * field key). Invalid answers are a 400 listing what to fix, in the visitor's
  * language; after that the answer is the same whether or not the address was
  * known (`pending` is whether the form asks people to confirm). A
- * questionnaire keeps the answers as a response instead (never pending).
+ * questionnaire keeps the answers as a response; an address given in it also
+ * makes a lead (pending under double opt-in), and a lead that cannot be saved
+ * never loses the answers.
  */
 export async function submitLeadForm(event: H3Event, project: ParseObject, row: ParseObject, body: Record<string, unknown>, files: Record<string, UploadedLeadFile> = {}): Promise<{ pending: boolean }> {
   const form = serializeLeadForm(project, row)
@@ -417,10 +429,12 @@ export async function submitLeadForm(event: H3Event, project: ParseObject, row: 
   const { submission, errors } = readLeadSubmission(fields, body, { words, aliases: leadOptionAliases(form.fields, form.translations) })
   const uploads = checkLeadFiles(fields, files, words)
   errors.push(...uploads.errors)
-  const pending = form.kind === 'signup' && form.settings.doubleOptIn
+  // A questionnaire answered without an address asks nobody to confirm anything.
+  const pending = form.settings.doubleOptIn && (form.kind === 'signup' || Boolean(submission.email))
   if (submission.bot) return { pending }
   if (errors.length) throw createError({ statusCode: 400, statusMessage: errors.join('; '), data: { code: 'invalid_lead', errors } })
   const ip = clientIp(event) || ''
+  const consent = { ip, ua: String(getHeader(event, 'user-agent') || '').slice(0, 300), formUrl: String(getHeader(event, 'referer') || getHeader(event, 'origin') || '').slice(0, 300) }
   if (form.kind === 'survey') {
     const clientId = body.clientId === undefined || body.clientId === null ? '' : body.clientId
     if (typeof clientId !== 'string' || clientId.length > 100) badRequest('clientId is text of up to 100 characters')
@@ -428,8 +442,18 @@ export async function submitLeadForm(event: H3Event, project: ParseObject, row: 
     // The email of a questionnaire is one more answer; the language is the one the person sent, else their browser's.
     const answers = { ...submission.attributes, ...(submission.email ? { email: submission.email } : {}) }
     const language = normalizeLocale(body.locale) || parseAcceptLanguage(getHeader(event, 'accept-language'))[0] || ''
-    await storeLeadResponse(project, row, { answers, locale: language, clientId: clientId.trim() }, words.closedTitle)
-    return { pending: false }
+    const response = await storeLeadResponse(project, row, { answers, locale: language, clientId: clientId.trim() }, words.closedTitle)
+    if (!submission.email) return { pending }
+    // The answers are in; the lead is extra, so a contact limit or a failed save only loses the lead.
+    const contact = await saveLead(project, form, { email: submission.email, language }, consent).catch((error) => {
+      console.error('[forms] a questionnaire lead was not saved:', (error as Error).message)
+      return null
+    })
+    if (contact) {
+      await linkLeadResponse(response, contact)
+      greetLead(project, form, contact, locale)
+    }
+    return { pending }
   }
   await rateLimit(`sb:rl:signup:${ip || 'ip'}`, LIMITS.signupsPerIp.limit, LIMITS.signupsPerIp.window)
   await rateLimit(`sb:rl:signup:p:${project.id}`, LIMITS.signupsPerProject.limit, LIMITS.signupsPerProject.window)
@@ -437,32 +461,45 @@ export async function submitLeadForm(event: H3Event, project: ParseObject, row: 
   await checkGauge(workspaceId, 'contacts').catch(closedAtLimit(words))
   // Files go up first: when storage is full nobody is saved half.
   const stored = uploads.files.length ? await putLeadFiles(project, form, workspaceId, uploads.files).catch(closedAtLimit(words)) : []
-  const consent = { ip, ua: String(getHeader(event, 'user-agent') || '').slice(0, 300), formUrl: String(getHeader(event, 'referer') || getHeader(event, 'origin') || '').slice(0, 300) }
-
-  const existing = await findContactBy(project, { email: submission.email })
-  const current = String(existing?.get('subscription') || 'none')
-  // Anyone can type an address into a form: a subscriber stays as they are, and
-  // someone who unsubscribed comes back only through the confirmation email.
-  const subscription = current === 'subscribed' ? undefined : form.settings.doubleOptIn || current === 'unsubscribed' ? 'pending' as const : 'subscribed' as const
   // A contact attribute holds one value: a multiselect's picks are kept as "A, B".
   const attributes = Object.keys(submission.attributes).length ? Object.fromEntries(Object.entries(submission.attributes).map(([key, value]) => [key, Array.isArray(value) ? value.join(', ') : value])) : undefined
   // The browser's first language fills the contact's (never replaces it), so the welcome email can come in it.
   const language = parseAcceptLanguage(getHeader(event, 'accept-language'))[0]
-  const [result] = await upsertContacts(project, [{ email: submission.email, ...(submission.name ? { name: submission.name } : {}), ...(language ? { language } : {}), ...(attributes ? { attributes } : {}), tags: form.settings.tags, subscription, leadForms: [form.id] }], { via: 'lead_form', explicit: true, fillOnly: true, consent, origin: { type: 'lead_form', id: form.id } })
+  const contact = await saveLead(project, form, { email: submission.email, name: submission.name, language, attributes }, consent)
     .catch(async (error) => {
       await dropLeadObjects(workspaceId, stored)
       return closedAtLimit(words)(error)
     })
-  const contact = result && result.status !== 'failed' ? await findContactBy(project, { email: submission.email }) : null
   if (!contact) {
-    console.error('[forms] a lead was not saved:', result?.error)
     await dropLeadObjects(workspaceId, stored)
     return { pending }
   }
   if (stored.length) await saveLeadFiles(project, row, contact, stored)
+  greetLead(project, form, contact, locale)
+  return { pending }
+}
+
+/**
+ * The contact behind an address someone gave a form, made or updated: tagged
+ * with the form's tags, in its segment (`leadForms`), its answers filling the
+ * attributes it has no value for. null when it could not be saved.
+ */
+async function saveLead(project: ParseObject, form: LeadForm, lead: { email: string, name?: string, language?: string, attributes?: ContactInput['attributes'] }, consent: ContactWriteOptions['consent']): Promise<ParseObject | null> {
+  const existing = await findContactBy(project, { email: lead.email })
+  const current = String(existing?.get('subscription') || 'none')
+  // Anyone can type an address into a form: a subscriber stays as they are, and
+  // someone who unsubscribed comes back only through the confirmation email.
+  const subscription = current === 'subscribed' ? undefined : form.settings.doubleOptIn || current === 'unsubscribed' ? 'pending' as const : 'subscribed' as const
+  const [result] = await upsertContacts(project, [{ email: lead.email, ...(lead.name ? { name: lead.name } : {}), ...(lead.language ? { language: lead.language } : {}), ...(lead.attributes ? { attributes: lead.attributes } : {}), tags: form.settings.tags, subscription, leadForms: [form.id] }], { via: 'lead_form', explicit: true, fillOnly: true, consent, origin: { type: 'lead_form', id: form.id } })
+  const contact = result && result.status !== 'failed' ? await findContactBy(project, { email: lead.email }) : null
+  if (!contact) console.error('[forms] a lead was not saved:', result?.error)
+  return contact
+}
+
+/** A lead on the list gets the form's welcome email and sequence; one still to confirm gets the confirmation email. */
+function greetLead(project: ParseObject, form: LeadForm, contact: ParseObject, locale: string): void {
   if (contact.get('subscription') === 'subscribed') void welcomeLead(project, form, contact, locale).catch(error => console.error('[forms] welcome failed:', (error as Error).message))
   else if (contact.get('subscription') === 'pending') void sendLeadConfirmation(project, form, contact, locale).catch(error => console.error('[forms] confirmation failed:', (error as Error).message))
-  return { pending }
 }
 
 // ---- files ---------------------------------------------------------------------------
@@ -658,6 +695,11 @@ function fieldHtml(f: PublicLeadField, given: unknown, words: LeadFormWords): st
     return `<fieldset class="choices"><legend>${label}${f.required ? '' : ` <small>${escapeHtml(words.optional)}</small>`}${limit}</legend>${boxes}${other}</fieldset>`
   }
   if (f.type === 'checkbox') return `<label class="check"><input type="checkbox" name="${name}" value="on"${required}${value ? ' checked' : ''}><span>${label}</span></label>`
+  if (f.type === 'rating') {
+    // A radio per score, 1 to max, under one name: the browser sends the one picked.
+    const scores = Array.from({ length: f.max }, (_, i) => String(i + 1)).map(n => `<label><input type="radio" name="${name}" value="${n}"${n === value ? ' checked' : ''}${required}><span>${n}</span></label>`).join('')
+    return `<fieldset class="rating"><legend>${label}${f.required ? '' : ` <small>${escapeHtml(words.optional)}</small>`}</legend><div>${scores}</div></fieldset>`
+  }
   let input: string
   if (f.type === 'textarea') input = `<textarea name="${name}" rows="4"${placeholder}${required} maxlength="${LEAD_FORM_LIMITS.textarea}">${escapeHtml(value)}</textarea>`
   // With "Other" the select may stay empty when the box below is filled in.
@@ -678,12 +720,12 @@ function fieldHtml(f: PublicLeadField, given: unknown, words: LeadFormWords): st
  * endpoint (as multipart when it has a file field), in the first of `wanted`
  * the form has.
  */
-export function leadFormPage(project: ParseObject, row: ParseObject, options: { sent?: boolean, error?: string, values?: Record<string, unknown>, poweredBy?: PoweredBy | null, wanted?: unknown[] } = {}): string {
+export function leadFormPage(project: ParseObject, row: ParseObject, options: { sent?: boolean, pending?: boolean, error?: string, values?: Record<string, unknown>, poweredBy?: PoweredBy | null, wanted?: unknown[] } = {}): string {
   const form = serializeLeadForm(project, row)
   const { locale, content, fields, words } = localizedLeadForm(form, options.wanted || [])
   const brand = { ...pageBrand(project, options.poweredBy), ...(form.style.accent ? { accent: form.style.accent } : {}), style: formStyleOf(project, form.style), own: form.style, lang: locale }
   if (options.sent) {
-    return renderMarketingPage(brand, content.successTitle, `<h1>${escapeHtml(content.successTitle)}</h1><p>${escapeHtml(form.kind === 'signup' && form.settings.doubleOptIn ? content.confirmMessage : content.successMessage)}</p>`)
+    return renderMarketingPage(brand, content.successTitle, `<h1>${escapeHtml(content.successTitle)}</h1><p>${escapeHtml((form.kind === 'signup' ? form.settings.doubleOptIn : options.pending) ? content.confirmMessage || content.successMessage : content.successMessage)}</p>`)
   }
   const values = options.values || {}
   const multipart = fields.some(f => f.type === 'file') ? ' enctype="multipart/form-data"' : ''
@@ -724,8 +766,10 @@ export function leadConfirmedPage(project: ParseObject, form: LeadForm | null, l
  * Where a plain form or the confirmation link sends people next: the form's
  * own page, else HelpBites' thank-you page (in the language they used).
  */
-export function afterSignupUrl(project: ParseObject, form: LeadForm, locale = ''): string {
+export function afterSignupUrl(project: ParseObject, form: LeadForm, locale = '', pending = false): string {
   if (form.settings.redirectUrl) return form.settings.redirectUrl
   const lang = locale && locale !== form.locale ? `&locale=${encodeURIComponent(locale)}` : ''
-  return `/f/${encodeURIComponent(String(project.get('publicKey') || ''))}/${encodeURIComponent(form.key)}?sent=1${lang}`
+  // A questionnaire asks to confirm only when an address came with it, so the page is told.
+  const confirm = pending && form.kind === 'survey' ? '&pending=1' : ''
+  return `/f/${encodeURIComponent(String(project.get('publicKey') || ''))}/${encodeURIComponent(form.key)}?sent=1${confirm}${lang}`
 }

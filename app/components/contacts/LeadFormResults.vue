@@ -129,6 +129,21 @@
               </p>
             </div>
 
+            <div v-else-if="field.type === 'rating' && field.counts" class="flex items-end gap-4">
+              <div class="shrink-0">
+                <p class="text-2xl font-semibold tabular-nums text-highlighted">{{ field.stats ? number(field.stats.mean) : '–' }}<span class="text-sm font-normal text-muted"> / {{ ratingMax(field) }}</span></p>
+                <p class="text-[11px] text-muted">{{ $t('projectTools.forms.results.average') }}</p>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex h-12 items-end gap-0.5" role="img" :aria-label="$t('projectTools.forms.results.ratingLabel', { mean: field.stats ? number(field.stats.mean) : '–', max: ratingMax(field) })">
+                  <div v-for="bar in bars(field)" :key="bar.value" class="group flex h-full flex-1 items-end" :title="`${bar.value}: ${bar.count.toLocaleString()} (${bar.share}%)`">
+                    <div class="w-full rounded-t-[2px] transition-colors" :class="bar.count ? (bar.top ? 'bg-primary' : 'bg-primary/50 group-hover:bg-primary/70') : 'bg-accented'" :style="{ height: bar.count ? `${Math.max(bar.share, 8)}%` : '2px' }" />
+                  </div>
+                </div>
+                <div class="mt-1 flex gap-0.5 text-center text-[11px] tabular-nums text-dimmed"><span v-for="bar in bars(field)" :key="bar.value" class="flex-1">{{ bar.value }}</span></div>
+              </div>
+            </div>
+
             <ul v-else-if="field.counts" class="space-y-2">
               <li v-for="bar in bars(field)" :key="bar.value" class="text-[13px]" :title="`${bar.label}: ${bar.count.toLocaleString()} (${bar.share}%)`">
                 <div class="flex items-baseline gap-3">
@@ -182,6 +197,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <h3 class="mr-auto text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.responses.latest') }}</h3>
         <span class="text-xs tabular-nums text-muted">{{ $t('projectTools.forms.responseCount', total) }}</span>
+        <UButton v-if="form.segment" icon="i-lucide-users" :label="$t('projectTools.forms.showAll')" size="xs" color="neutral" variant="ghost" :to="`/projects/${projectId}/contacts?segment=${form.segment}`" />
         <UButton icon="i-lucide-download" :label="$t('projectTools.forms.responses.downloadCsv')" size="xs" color="neutral" variant="soft" :loading="downloading" :disabled="!total" @click="downloadCsv" />
       </div>
       <p class="text-xs text-muted">{{ $t('projectTools.forms.responses.hint') }}</p>
@@ -191,6 +207,7 @@
           <div class="flex items-center gap-2">
             <time :datetime="r.createdAt || ''" class="mr-auto text-xs font-medium text-muted">{{ longDateTime(r.createdAt) }}</time>
             <UBadge v-if="r.locale" :label="r.locale" color="neutral" variant="outline" size="sm" />
+            <UButton v-if="r.contactId" icon="i-lucide-user" size="xs" color="neutral" variant="ghost" square :to="`/projects/${projectId}/contacts?contact=${r.contactId}`" :aria-label="$t('projectTools.forms.responses.contact')" />
             <UButton icon="i-lucide-trash-2" size="xs" color="neutral" variant="ghost" square :aria-label="$t('projectTools.forms.responses.delete')" @click="remove(r)" />
           </div>
           <dl class="mt-1.5 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
@@ -236,7 +253,7 @@
 
 <script setup lang="ts">
 import type { Contact } from '#shared/contacts'
-import type { LeadFieldResult, LeadForm, LeadFormResponse, LeadFormResults, LeadFormReview, LeadResultsOverview } from '#shared/leadForms'
+import type { LeadFieldResult, LeadForm, LeadFormField, LeadFormResponse, LeadFormResults, LeadFormReview, LeadResultsOverview } from '#shared/leadForms'
 import { localeName } from '#shared/locales'
 import LeadFileList from '~/components/contacts/LeadFileList.vue'
 import { relativeTime } from '~/utils/contactActivity'
@@ -304,14 +321,21 @@ const languages = computed(() => {
 function bars(field: LeadFieldResult) {
   const entries = Object.entries(field.counts || {})
   const top = Math.max(0, ...entries.map(([, count]) => count))
-  return entries.map(([value, count]) => ({ value, count, label: value, share: share(count, field.answered), top: top > 0 && count === top }))
+  const f = fieldOf(field.key)
+  return entries.map(([value, count]) => ({ value, count, label: wordFor(f, value), share: share(count, field.answered), top: top > 0 && count === top }))
 }
+
+const fieldOf = (key: string) => props.form.fields.find(f => f.key === key)
+/** What an option says in the form, else the value kept. */
+const wordFor = (f: LeadFormField | undefined, value: string) => (f?.labels?.[f.options.indexOf(value)] || value)
+const ratingMax = (field: LeadFieldResult) => fieldOf(field.key)?.max || Object.keys(field.counts || {}).length
 
 /** A response's answers in the form's order, by label. */
 function lines(r: LeadFormResponse) {
   return props.form.fields.filter(f => r.answers[f.key] !== undefined && r.answers[f.key] !== '').map((f) => {
     const value = r.answers[f.key]
-    return { key: f.key, label: f.label || f.key, long: f.type === 'textarea', value: Array.isArray(value) ? value.join(', ') : typeof value === 'boolean' ? t(`projectTools.forms.responses.${value ? 'yes' : 'no'}`) : String(value) }
+    const shown = Array.isArray(value) ? value.map(v => wordFor(f, String(v))).join(', ') : typeof value === 'boolean' ? t(`projectTools.forms.responses.${value ? 'yes' : 'no'}`) : f.type === 'rating' ? `${value} / ${f.max}` : wordFor(f, String(value))
+    return { key: f.key, label: f.label || f.key, long: f.type === 'textarea', value: shown }
   })
 }
 

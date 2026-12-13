@@ -10,5 +10,5 @@ export default defineEventHandler(async (event) => {
   }
   // ?locale=es wins over the browser's Accept-Language, as on the public endpoint.
   setResponseHeader(event, 'Vary', 'Accept-Language')
-  return leadFormPage(found.project, found.row, { sent: getQuery(event).sent === '1', poweredBy: await poweredByFor(found.project), wanted: wantedLocales(event) })
+  return leadFormPage(found.project, found.row, { sent: getQuery(event).sent === '1', pending: getQuery(event).pending === '1', poweredBy: await poweredByFor(found.project), wanted: wantedLocales(event) })
 })

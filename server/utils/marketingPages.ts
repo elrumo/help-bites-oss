@@ -59,6 +59,15 @@ form { margin: 0; }
 fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; margin: 0 0 16px; }
 fieldset.choices legend { padding: 0 4px; font-size: 13px; font-weight: 500; }
 fieldset.choices legend small { color: var(--muted); }
+fieldset.rating { border: 0; padding: 0; }
+fieldset.rating legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
+fieldset.rating legend small { color: var(--muted); }
+fieldset.rating > div { display: flex; flex-wrap: wrap; gap: 6px; }
+fieldset.rating label { position: relative; flex: 1 0 36px; padding: 0; border: 0; }
+fieldset.rating input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+fieldset.rating span { display: block; width: 100%; padding: 8px 0; text-align: center; border: 1px solid var(--line); border-radius: max(0px, calc(var(--radius, 12px) - 4px)); font-variant-numeric: tabular-nums; }
+fieldset.rating input:checked + span { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+fieldset.rating input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; cursor: pointer; }
 label + label { border-top: 1px solid var(--line); }
 label small { display: block; color: var(--muted); font-size: 13px; }

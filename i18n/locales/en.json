@@ -4631,7 +4631,8 @@
         "select": "Choice",
         "multiselect": "Multiple choice",
         "checkbox": "Checkbox",
-        "file": "File upload"
+        "file": "File upload",
+        "rating": "Rating"
       },
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -4747,7 +4748,8 @@
         "loadError": "Could not load the responses",
         "deleteConfirm": "Delete this response? This cannot be undone.",
         "deleteError": "Could not delete the response",
-        "downloadError": "Could not download the responses"
+        "downloadError": "Could not download the responses",
+        "contact": "Open the contact"
       },
       "views": {
         "edit": "Edit",
@@ -4801,7 +4803,9 @@
           "deleteConfirm": "Delete this review? This cannot be undone.",
           "error": "Could not review the answers",
           "deleteError": "Could not delete the review"
-        }
+        },
+        "average": "Average",
+        "ratingLabel": "Average {mean} out of {max}"
       },
       "showAll": "Show all in Contacts",
       "emailThem": "Email them",
@@ -4834,7 +4838,13 @@
         "downloadError": "Could not download the file.",
         "deleteError": "Could not delete the file."
       },
-      "fileKeyHint": "The name the file is sent under. Files are kept privately for your team, not as an attribute."
+      "fileKeyHint": "The name the file is sent under. Files are kept privately for your team, not as an attribute.",
+      "ratingMax": "Highest score",
+      "ratingMaxHint": "People pick a number from 1 to {max}.",
+      "optionLabels": "Words shown",
+      "optionLabelsHint": "What each option says. Left empty, it shows the option itself; answers keep the option.",
+      "afterSurvey": "After someone leaves their email",
+      "afterSurveyHint": "They become a contact, get the tags below and join this form's segment. Answers without an email stay anonymous."
     },
     "pricing": {
       "guide": "Guide",

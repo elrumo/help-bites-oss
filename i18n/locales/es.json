@@ -4671,7 +4671,8 @@
         "select": "Opción",
         "multiselect": "Varias opciones",
         "checkbox": "Casilla",
-        "file": "Subida de archivo"
+        "file": "Subida de archivo",
+        "rating": "Valoración"
       },
       "moveUp": "Subir",
       "moveDown": "Bajar",
@@ -4787,7 +4788,8 @@
         "loadError": "No se pudieron cargar las respuestas",
         "deleteConfirm": "¿Eliminar esta respuesta? No se puede deshacer.",
         "deleteError": "No se pudo eliminar la respuesta",
-        "downloadError": "No se pudieron descargar las respuestas"
+        "downloadError": "No se pudieron descargar las respuestas",
+        "contact": "Abrir el contacto"
       },
       "views": {
         "edit": "Editar",
@@ -4841,7 +4843,9 @@
           "deleteConfirm": "¿Eliminar esta revisión? No se puede deshacer.",
           "error": "No se pudieron revisar las respuestas",
           "deleteError": "No se pudo eliminar la revisión"
-        }
+        },
+        "average": "Media",
+        "ratingLabel": "Media de {mean} sobre {max}"
       },
       "showAll": "Ver todos en Contactos",
       "emailThem": "Escribirles",
@@ -4874,7 +4878,13 @@
         "downloadError": "No se pudo descargar el archivo.",
         "deleteError": "No se pudo eliminar el archivo."
       },
-      "fileKeyHint": "El nombre con el que se envía el archivo. Los archivos se guardan en privado para tu equipo, no como atributo."
+      "fileKeyHint": "El nombre con el que se envía el archivo. Los archivos se guardan en privado para tu equipo, no como atributo.",
+      "ratingMax": "Puntuación máxima",
+      "ratingMaxHint": "Se elige un número del 1 al {max}.",
+      "optionLabels": "Texto visible",
+      "optionLabelsHint": "Lo que muestra cada opción. Si lo dejas vacío, muestra la propia opción; las respuestas guardan la opción.",
+      "afterSurvey": "Cuando alguien deja su correo",
+      "afterSurveyHint": "Se convierte en contacto, recibe las etiquetas de abajo y entra en el segmento de este formulario. Las respuestas sin correo siguen siendo anónimas."
     }
   },
   "workspaceSettings": {

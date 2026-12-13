@@ -12,7 +12,8 @@ segment of its own, and you can send them a welcome email, start them on a
 
 To ask questions without signing anyone up, make the form a
 [questionnaire](#questionnaires): each answered form is kept as a response, and
-the panel adds them up.
+the panel adds them up. Give it an optional email field and the people who fill
+it in become leads too ([leads from a questionnaire](#leads-from-a-questionnaire)).
 
 Panel: **Project → Forms**, in the web panel or the native app.
 
@@ -38,6 +39,7 @@ everything else is up to you, from a single email box to a longer form.
 | `select` | an attribute | One of up to 20 options, or an own answer with `other`. |
 | `multiselect` | an attribute (the picks joined with `, `) | Any of up to 20 options: send a list. `maxChoices` caps it, `other` adds an own answer. |
 | `checkbox` | an attribute (`true` / `false`) | Make it required for "I agree to…". |
+| `rating` | an attribute (a number) | A score from 1 to its `max` (3 to 10, 10 by default), drawn as a row of numbers to tap. Send a whole number; anything else answers `400`. |
 | `file` | a private file of the contact | Up to 3 per form. See [Files](#files). |
 
 Every field but `email` and `name` has a `key`: the [contact attribute](CONTACTS.md#fields)
@@ -67,6 +69,13 @@ one value that is not an option is taken; two are an error. A plain HTML form
 sends it as one more `<input type="text">` under the field's name (the server
 keeps the first value that is filled in for a select). The results add own
 answers up as `other`, with the newest few in `samples`.
+
+A choice's `options` are the values answers send and keep. Give it `labels`,
+by position, to show words instead (`options: ["raw", "apple-photos"]` with
+`labels: ["Raw editing", "Editing Apple Photos"]`): pages, the script and the
+read API's `optionLabels` show the words, results count the values, and a
+client that sends the words gets the value kept. An empty label shows the option
+itself.
 
 ### Words and look
 
@@ -167,16 +176,19 @@ towards your plan's email. Confirmation emails are sent by HelpBites itself.
 A form of `kind: "survey"` asks questions and keeps the answers, without signing
 anyone up: a beta survey, a "what should we build next", a one-question poll in
 an app. Each answered form is one **response**: the answers by field key and the
-language it was answered in. Nobody becomes a contact, joins a segment, gets an
-email or a tag, and no address or IP is kept with the response. Make one with
-**New form → Questionnaire** in the panel, or `"kind": "survey"` on create; PATCH
-`kind` to switch a form (its fields are checked against the new kind).
+language it was answered in. No IP is kept with it, and unless someone gives an
+address in an email field, nobody becomes a contact, joins a segment or gets an
+email or a tag. Make one with **New form → Questionnaire** in the panel, or
+`"kind": "survey"` on create; PATCH `kind` to switch a form (its fields are
+checked against the new kind).
 
-- **Fields:** any type but `name` and `file`. An `email` field is optional and is
-  only an answer like any other. At least one field must be one people see.
-- **Settings** (`doubleOptIn`, templates, the sequence, tags) do nothing for a
-  questionnaire; `redirectUrl` still sends a plain HTML form and the hosted page
-  on. The public form has `kind: "survey"` and `doubleOptIn: false`.
+- **Fields:** any type but `name` and `file`. An `email` field is optional unless
+  you make it required, and an address in it makes a lead (below). At least one
+  field must be one people see.
+- **Settings** (`doubleOptIn`, templates, the sequence, tags) apply to the leads
+  an email field brings in, and do nothing without one; `redirectUrl` still sends
+  a plain HTML form and the hosted page on. The public form has `kind: "survey"`,
+  and `doubleOptIn` is `true` only when it has an email field and double opt-in is on.
 - **Sending:** the same public route as a sign-up, with the answers by key,
   `locale`, and an optional `clientId` (any text up to 100 characters). An app
   that retries after a network failure sends the same body with the same
@@ -188,29 +200,67 @@ email or a tag, and no address or IP is kept with the response. Make one with
   option of a choice with how often it was picked (every option, 0 included;
   a picked option removed since comes after, unless the choice has `other`,
   where it counts as an own answer), a checkbox's `true` and `false`, a
-  number's lowest, highest, mean and median with its most common values, and
-  the newest five written answers of a text field. Every text answer is in the
-  list and the CSV. See [Results and AI reviews](#results-and-ai-reviews).
+  number's lowest, highest, mean and median with its most common values, a
+  rating's average (`stats.mean`) with how many gave each score (`counts`, every
+  score from 1 to `max`, 0 included), and the newest five written answers of a
+  text field. Every text answer is in the list and the CSV. See
+  [Results and AI reviews](#results-and-ai-reviews).
 - **Deleting the form** deletes its responses and its AI reviews.
+
+### Leads from a questionnaire
+
+A questionnaire with an `email` field ("Can we write to you with a few more
+questions?") turns the people who fill it in into leads, and leaves everyone
+else anonymous:
+
+- **Answered without an address:** a response and nothing else, as above.
+- **With an address:** the response is kept as always, with the address as its
+  `email` answer and `contactId` pointing at the person, who also becomes (or
+  stays) a contact exactly as on a sign-up form
+  ([steps 1 to 5](#what-happens-when-someone-signs-up)): origin, the form's
+  segment **Leads · <form name>** (made when the form first has an email field)
+  and tags, and the same consent rules. Their other answers stay in the
+  response; they do not become contact attributes.
+- **Double opt-in** follows the form's `doubleOptIn`, on by default: someone who
+  gives an address gets the confirmation email and is `pending` until they click
+  it, and the submission answers `pending: true`, so the page or the app can say
+  "check your inbox" (the form's `confirmMessage`; the script and the Swift
+  snippet show the thank-you words when it has none). It is on by default
+  because anyone can type someone else's address into a questionnaire, and
+  answering questions is not signing up: the owner of the address says yes once.
+  Turn it off when people are signed in to your app with that address and the
+  question says you will write to them: they are on the list at once.
+- **The welcome email and the sequence** go out once they are on the list, and
+  only if the form sets them (it sets none by default), as on a sign-up form.
+- **The answers come first:** when the lead cannot be saved (the plan's contact
+  limit, say), the response is still kept, without `contactId`.
+- **Erasing the contact** keeps their responses as anonymous ones: the link and
+  the `email` answer go.
 
 ```bash
 HOST=https://YOUR-SUPPORT-HOST
 KEY=ak_...
 
-# A questionnaire with a list of choices, a question and a hidden app version
+# A questionnaire with a rating, a list of choices, a question, an optional email and a hidden app version
 curl -s $HOST/v1/admin/lead-forms -H "authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
   "project": "PROJECT_ID", "name": "Beta survey", "key": "beta-survey", "kind": "survey",
   "fields": [
+    { "type": "rating", "key": "happiness", "label": "How happy are you with it?", "max": 10 },
     { "type": "multiselect", "key": "likes", "label": "What do you use most?", "options": ["Editing", "Albums", "Sync"], "required": true },
     { "type": "textarea", "key": "missing", "label": "What is missing?" },
+    { "type": "email", "label": "Can we write to you with a few more questions?" },
     { "type": "text", "key": "app_version", "hidden": true }
   ]
 }'
 
 # Someone answers (the public key; retries send the same clientId)
 curl -s $HOST/v1/forms/PROJECT_PUBLIC_KEY/beta-survey -H 'content-type: application/json' \
-  -d '{"likes":["Editing","Sync"],"missing":"Video","app_version":"1.4","locale":"en","clientId":"beta-survey-6F1C"}'
+  -d '{"happiness":8,"likes":["Editing","Sync"],"missing":"Video","app_version":"1.4","locale":"en","clientId":"beta-survey-6F1C"}'
 # 202 {"ok":true,"pending":false}
+# The same with an address: the response, and a lead who is asked to confirm it
+curl -s $HOST/v1/forms/PROJECT_PUBLIC_KEY/beta-survey -H 'content-type: application/json' \
+  -d '{"happiness":9,"likes":["Sync"],"email":"ada@example.com","locale":"en","clientId":"beta-survey-7A2D"}'
+# 202 {"ok":true,"pending":true}
 
 # The responses, newest first; what they add up to; all of them as CSV; delete one
 curl -s "$HOST/v1/admin/lead-forms/FORM_ID/responses?offset=0&limit=50" -H "authorization: Bearer $KEY"
@@ -223,6 +273,7 @@ curl -s -X DELETE $HOST/v1/admin/lead-forms/FORM_ID/responses/RESPONSE_ID -H "au
 {
   "total": 2,
   "fields": [
+    { "id": "fd_0", "key": "happiness", "type": "rating", "label": "How happy are you with it?", "answered": 2, "stats": { "min": 8, "max": 9, "mean": 8.5, "median": 8.5 }, "counts": { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0, "8": 1, "9": 1, "10": 0 } },
     { "id": "fd_1", "key": "likes", "type": "multiselect", "label": "What do you use most?", "answered": 2, "counts": { "Editing": 2, "Albums": 0, "Sync": 1 } },
     { "id": "fd_2", "key": "missing", "type": "textarea", "label": "What is missing?", "answered": 1, "samples": ["Video"] },
     { "id": "fd_3", "key": "app_version", "type": "text", "label": "Text", "answered": 2, "samples": ["1.4", "1.3"] }
@@ -235,8 +286,9 @@ curl -s -X DELETE $HOST/v1/admin/lead-forms/FORM_ID/responses/RESPONSE_ID -H "au
 }
 ```
 
-A response is `{ id, formId, answers, locale, createdAt }`; a `multiselect`
-answer is a list. The CSV has a column per field key (a multiselect's picks
+A response is `{ id, formId, answers, locale, contactId?, createdAt }`
+(`contactId` when its address made or found a lead); a `multiselect` answer is a
+list, a `rating`'s a number. The CSV has a column per field key (a multiselect's picks
 joined with `; `), then `createdAt` and `locale`, newest first; a cell that would
 start a spreadsheet formula starts with `'`.
 
@@ -356,7 +408,8 @@ Set these variables on `.help-bites-form`:
 ```
 
 Parts you can style: `form`, `title`, `description`, `logo`, `fields`, `field`,
-`label`, `input`, `hint`, `button`, `footnote`, `success` and `error`. The layout
+`label`, `input`, `choices`, `choice`, `rating`, `hint`, `button`, `footnote`,
+`success` and `error`. The layout
 is HelpBites'.
 
 ## A plain HTML form
@@ -378,7 +431,8 @@ key; the panel's **HTML** tab writes this for your form:
 A wrong answer comes back as the hosted page with the problem and what was typed.
 A `multiselect` is one checkbox per option, all with the field's key as `name`
 and the option as `value`; a choice with `other` adds an `<input type="text">`
-with the same `name`; a hidden field is `<input type="hidden">` with the
+with the same `name`; a `rating` is one radio per score, `value` 1 to its
+`max`, all with the field's key as `name`; a hidden field is `<input type="hidden">` with the
 answer as its `value`.
 A form with a file field needs `enctype="multipart/form-data"` and an
 `<input type="file" name="<key>">`; the HTML tab writes both. Add
@@ -420,6 +474,8 @@ struct HelpBitesLeadFormData: Decodable, Equatable {
     let other: Bool?
     /// A multiselect: the most it may pick ("Other" included), 0 for no limit.
     let maxChoices: Int?
+    /// A rating: the highest score (scores start at 1).
+    let max: Int?
     /// `file` fields: images, documents or any, and the largest file in MB.
     let accept: String?
     let maxMB: Int?
@@ -459,6 +515,7 @@ struct HelpBitesLeadForm: View {
   @State private var text: [String: String] = [:]
   @State private var ticked: [String: Bool] = [:]
   @State private var picked: [String: Set<String>] = [:]
+  @State private var scores: [String: Int] = [:]
   /// A choice's own answer, by key, while its "Other" is picked (a multiselect's in `picked` as `Self.other`, a select's in `text`).
   @State private var own: [String: String] = [:]
   /// Sent with a questionnaire, so a retry keeps one response.
@@ -517,6 +574,23 @@ struct HelpBitesLeadForm: View {
             }
             if picked[field.key, default: []].contains(Self.other) { ownField(field.key, words, radius) }
           }
+        case "rating":
+          // A row of scores to tap, 1 to max; tapping the one picked takes it back.
+          VStack(alignment: .leading, spacing: 6) {
+            Text(field.label).font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+              ForEach(1 ... Swift.max(field.max ?? 10, 1), id: \.self) { score in
+                let on = scores[field.key] == score
+                Button { scores[field.key] = on ? nil : score } label: {
+                  Text("\(score)").monospacedDigit().fontWeight(on ? .semibold : .regular)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(on ? tint.opacity(0.2) : Color.secondary.opacity(0.12), in: .rect(cornerRadius: radius * 0.6))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+              }
+            }
+          }
         case "select":
           Picker(field.label, selection: binding(text, field.key, "")) {
             Text("—").tag("")
@@ -568,7 +642,8 @@ struct HelpBitesLeadForm: View {
   private func done(_ data: HelpBitesLeadFormData, _ pending: Bool) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       Label(data.content.successTitle, systemImage: "checkmark.circle.fill").font(.headline)
-      Text(pending ? data.content.confirmMessage : data.content.successMessage).foregroundStyle(.secondary)
+      // A questionnaire with no words of its own for "confirm your email" keeps its thank-you.
+      Text(pending && !(data.kind == "survey" && data.content.confirmMessage.isEmpty) ? data.content.confirmMessage : data.content.successMessage).foregroundStyle(.secondary)
     }
   }
 
@@ -578,6 +653,7 @@ struct HelpBitesLeadForm: View {
     case "multiselect": picked[field.key, default: []].subtracting([Self.other]).isEmpty && ownAnswer(field.key, picked[field.key, default: []].contains(Self.other)).isEmpty
     case "select": text[field.key] == Self.other ? ownAnswer(field.key, true).isEmpty : (text[field.key] ?? "").isEmpty
     case "file": files[field.key] == nil
+    case "rating": scores[field.key] == nil
     default: (text[field.key] ?? "").isEmpty
     }
   }
@@ -623,6 +699,7 @@ struct HelpBitesLeadForm: View {
     var answers: [String: Any] = values
     for (key, value) in text { answers[key] = value.trimmingCharacters(in: .whitespacesAndNewlines) }
     for (key, value) in ticked { answers[key] = value }
+    for (key, value) in scores { answers[key] = value }
     // A multiselect sends a list, in the form's order, and what was typed under "Other" last; a select sends that in place of an option.
     for field in data.fields where field.type == "multiselect" && field.hidden != true {
       let chosen = picked[field.key, default: []]
@@ -731,11 +808,13 @@ curl -s https://YOUR-SUPPORT-HOST/v1/forms/PROJECT_PUBLIC_KEY/waitlist \
 ```
 
 Send a choice's value from `options` (what `optionLabels` shows in that
-language is understood too), and a `multiselect`'s as a list. With `other: true`,
-draw one more choice (`words.other`) and send what is typed under it in place
-of an option; keep a multiselect to `maxChoices` picks (`words.pickUpTo`). Don't draw a field
-with `hidden: true`; send its answer yourself. `kind: "survey"` is a
-[questionnaire](#questionnaires): `pending` is always `false`. `locale` (or `Accept-Language`) sets the language of
+language is understood too), a `multiselect`'s as a list, and a `rating`'s as a
+whole number from 1 to the field's `max` (draw a row of `max` numbers to tap).
+With `other: true`, draw one more choice (`words.other`) and send what is typed
+under it in place of an option; keep a multiselect to `maxChoices` picks
+(`words.pickUpTo`). Don't draw a field with `hidden: true`; send its answer
+yourself. `kind: "survey"` is a [questionnaire](#questionnaires): `pending` is
+`true` only when someone gave it an address and the form asks to confirm it. `locale` (or `Accept-Language`) sets the language of
 errors and emails.
 
 - `GET /v1/forms/{pk}` (no key) is the project's first active form.

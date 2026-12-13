@@ -34,7 +34,7 @@ enum LeadFormLimits {
   static let fieldTypes: [(id: String, label: String, systemImage: String)] = [
     ("email", "Email", "at"), ("name", "Name", "person"), ("text", "Short text", "textformat"), ("textarea", "Long text", "text.alignleft"),
     ("number", "Number", "number"), ("url", "Website", "link"), ("phone", "Phone", "phone"), ("select", "Choice", "list.bullet"), ("checkbox", "Checkbox", "checkmark.square"),
-    ("file", "File upload", "paperclip"), ("multiselect", "Multiple choice", "checklist")
+    ("file", "File upload", "paperclip"), ("multiselect", "Multiple choice", "checklist"), ("rating", "Rating", "star")
   ]
   /// A sign-up form makes contacts; a questionnaire keeps anonymous responses to tally.
   static let kinds: [(id: String, label: String, hint: String)] = [
@@ -49,6 +49,9 @@ enum LeadFormLimits {
   static func canHide(_ type: String, survey: Bool) -> Bool { !(survey ? surveyUnhideableTypes : signupUnhideableTypes).contains(type) }
   /// Field types whose answer is one or more of their options.
   static let optionTypes = ["select", "multiselect"]
+  /// `LEAD_RATING_MAX`: a rating's highest score, and the one a new rating gets.
+  static let ratingMax = 3...10
+  static let ratingDefault = 10
   /// What a file field takes; the server checks each file's bytes.
   static let fileKinds: [(id: String, label: String, hint: String)] = [
     ("images", String(localized: "Pictures"), String(localized: "PNG, JPEG, GIF or WebP.")),
@@ -88,8 +91,10 @@ struct LeadFormField: Codable, Identifiable, Equatable, Sendable {
   var label: String
   var placeholder = ""
   var required = false
-  /// `select` and `multiselect` only.
+  /// `select` and `multiselect` only: the values answers send and keep.
   var options: [String] = []
+  /// `select` and `multiselect`: what each option shows, by position ('' shows the option itself).
+  var labels: [String] = []
   /// `file` only ('' and 0 otherwise): images, documents or any; the largest file in MB.
   var accept = ""
   var maxMB = 0
@@ -99,9 +104,31 @@ struct LeadFormField: Codable, Identifiable, Equatable, Sendable {
   var other = false
   /// `multiselect`: how many it may pick at most, an "Other" answer included; 0 is no limit.
   var maxChoices = 0
+  /// `rating` only (0 otherwise): the highest score; scores start at 1.
+  var max = 0
 
   /// A field a translation or a site has nothing to put in the placeholder of.
-  var hasPlaceholder: Bool { !["checkbox", "select", "multiselect", "file"].contains(type) }
+  var hasPlaceholder: Bool { !["checkbox", "select", "multiselect", "file", "rating"].contains(type) }
+  /// What option `i` shows: its words, else the value.
+  func word(_ i: Int) -> String { labels[safe: i].flatMap { $0.isEmpty ? nil : $0 } ?? options[safe: i] ?? "" }
+  /// What a kept answer shows: the words of the option it is, else the answer itself.
+  func word(for value: String) -> String { options.firstIndex(of: value).map(word) ?? value }
+
+  /// New, removed or moved options keep the words each one had.
+  mutating func setOptions(_ new: [String]) {
+    let words = Dictionary(zip(options, options.indices.map { labels[safe: $0] ?? "" }), uniquingKeysWith: { first, _ in first })
+    options = new
+    labels = new.map { words[$0] ?? "" }
+    if labels.allSatisfy(\.isEmpty) { labels = [] }
+  }
+
+  /// Option `i`'s own words ('' when it shows the option itself).
+  func ownWord(_ i: Int) -> String { labels[safe: i] ?? "" }
+  /// The words option `i` shows, up to the option limit.
+  mutating func setLabel(_ i: Int, _ text: String) {
+    let word = String(text.prefix(LeadFormLimits.option))
+    labels = options.indices.map { $0 == i ? word : labels[safe: $0] ?? "" }
+  }
   var hasOptions: Bool { LeadFormLimits.optionTypes.contains(type) }
 
   /// A new field, its key made from its label (the server keeps ids that match `/^[\w-]{1,40}$/`).
@@ -110,12 +137,12 @@ struct LeadFormField: Codable, Identifiable, Equatable, Sendable {
     var key = type == "name" ? "name" : LeadFormLimits.fieldKey(from: label)
     var n = 2
     while taken.contains(key) { key = "\(LeadFormLimits.fieldKey(from: label).prefix(36))_\(n)"; n += 1 }
-    return LeadFormField(id: "fd_" + UUID().uuidString.prefix(13).lowercased(), key: key, type: type, label: label, options: LeadFormLimits.optionTypes.contains(type) ? ["Option A", "Option B"] : [], accept: type == "file" ? "any" : "", maxMB: type == "file" ? 10 : 0)
+    return LeadFormField(id: "fd_" + UUID().uuidString.prefix(13).lowercased(), key: key, type: type, label: label, options: LeadFormLimits.optionTypes.contains(type) ? ["Option A", "Option B"] : [], accept: type == "file" ? "any" : "", maxMB: type == "file" ? 10 : 0, max: type == "rating" ? LeadFormLimits.ratingDefault : 0)
   }
 }
 
 extension LeadFormField {
-  /// Servers before questionnaires send no `hidden`, and before results no `other` or `maxChoices`.
+  /// Servers before questionnaires send no `hidden`, before results no `other` or `maxChoices`, and before ratings no `labels` or `max`.
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = try c.decode(String.self, forKey: .id)
@@ -130,6 +157,8 @@ extension LeadFormField {
     hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
     other = try c.decodeIfPresent(Bool.self, forKey: .other) ?? false
     maxChoices = try c.decodeIfPresent(Int.self, forKey: .maxChoices) ?? 0
+    labels = try c.decodeIfPresent([String].self, forKey: .labels) ?? []
+    max = try c.decodeIfPresent(Int.self, forKey: .max) ?? 0
   }
 }
 
@@ -232,11 +261,12 @@ struct LeadFormTranslation: Codable, Equatable, Sendable {
     for item in LeadFormContent.keys { if let word = content[item.name], !word.isEmpty { out[word: item.name] = word } }
     return (out, originals.map { field in
       var f = field
+      f.options = field.options.indices.map(field.word)
       guard let words = fields[field.id] else { return f }
       if !words.label.isEmpty { f.label = words.label }
       if !words.placeholder.isEmpty { f.placeholder = words.placeholder }
       // The preview shows what options say; the values stay the originals on the server.
-      f.options = field.options.enumerated().map { i, option in words.options[safe: i].flatMap { $0.isEmpty ? nil : $0 } ?? option }
+      f.options = field.options.indices.map { i in words.options[safe: i].flatMap { $0.isEmpty ? nil : $0 } ?? field.word(i) }
       return f
     })
   }
@@ -293,6 +323,8 @@ struct LeadForm: Codable, Identifiable, Equatable, Sendable {
   let createdAt, updatedAt: String?
 
   var isSurvey: Bool { kind == "survey" }
+  /// A sign-up form makes leads, and so does a questionnaire with an email field (from those who give one).
+  var makesLeads: Bool { !isSurvey || fields.contains { $0.type == "email" } }
 }
 
 /// What the editor changes and PATCH takes.
@@ -317,6 +349,8 @@ struct LeadFormDraft: Encodable, Equatable, Sendable {
   }
 
   var isSurvey: Bool { kind == "survey" }
+  /// A sign-up form makes leads, and so does a questionnaire with an email field (from those who give one).
+  var makesLeads: Bool { !isSurvey || fields.contains { $0.type == "email" } }
 
   /// What the server would refuse for this kind (`validateLeadFields`), in the editor's words; nil when it saves.
   var kindProblem: String? {

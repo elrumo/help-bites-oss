@@ -4597,7 +4597,8 @@
         "select": "单选",
         "multiselect": "多选",
         "checkbox": "复选框",
-        "file": "文件上传"
+        "file": "文件上传",
+        "rating": "评分"
       },
       "moveUp": "上移",
       "moveDown": "下移",
@@ -4713,7 +4714,8 @@
         "loadError": "无法加载回答",
         "deleteConfirm": "删除这份回答？此操作无法撤销。",
         "deleteError": "无法删除回答",
-        "downloadError": "无法下载回答"
+        "downloadError": "无法下载回答",
+        "contact": "打开联系人"
       },
       "views": {
         "edit": "编辑",
@@ -4767,7 +4769,9 @@
           "deleteConfirm": "删除这条分析？此操作无法撤销。",
           "error": "无法分析这些回答",
           "deleteError": "无法删除这条分析"
-        }
+        },
+        "average": "平均",
+        "ratingLabel": "平均 {mean} / {max}"
       },
       "showAll": "在“联系人”中查看全部",
       "emailThem": "给他们发邮件",
@@ -4800,7 +4804,13 @@
         "downloadError": "无法下载该文件。",
         "deleteError": "无法删除该文件。"
       },
-      "fileKeyHint": "文件提交时使用的名称。文件仅供你的团队私下查看，不会存为属性。"
+      "fileKeyHint": "文件提交时使用的名称。文件仅供你的团队私下查看，不会存为属性。",
+      "ratingMax": "最高分",
+      "ratingMaxHint": "从 1 到 {max} 中选一个数字。",
+      "optionLabels": "显示文字",
+      "optionLabelsHint": "每个选项显示的文字。留空则显示选项本身；答案保存的是选项。",
+      "afterSurvey": "有人留下邮箱后",
+      "afterSurveyHint": "他们会成为联系人，获得下方标签并加入此表单的分组。没有邮箱的答案保持匿名。"
     }
   },
   "workspaceSettings": {
