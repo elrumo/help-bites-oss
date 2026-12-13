@@ -259,6 +259,8 @@ const SCHEMAS = {
       errorReportNextAt: { type: 'Date' },
       // Telegram bot for alerts: { tokenSealed, chatId, botName, chatName } (server/utils/telegram.ts).
       telegram: { type: 'Object' },
+      // The app's APNs token key: { keyId, teamId, bundleId, keySealed, updatedAt } (server/utils/push.ts).
+      push: { type: 'Object' },
       // GitHub repos the project uses: [{ installationId, id, fullName, defaultBranch }] (server/utils/github.ts).
       repos: { type: 'Array' },
       // The ids of `repos`, so a GitHub push webhook can find the projects that use a repo.
@@ -1349,6 +1351,70 @@ const SCHEMAS = {
     },
     indexes: {
       table_run_day: { tableId: 1, run: 1, day: 1 }
+    }
+  },
+  // An install of the project's app that takes pushes (server/utils/push.ts): the random id the app made for itself,
+  // the APNs token Apple gave it, ios | macos, its version and build, whether it is a development build (`sandbox`,
+  // its token only works with Apple's sandbox) and its locale. Nothing personal. `projectId` beside the pointer is
+  // what the queries and aggregates use.
+  PushInstall: {
+    fields: {
+      project: { type: 'Pointer', targetClass: 'Project' },
+      projectId: { type: 'String' },
+      install: { type: 'String' },
+      token: { type: 'String' },
+      platform: { type: 'String' },
+      appVersion: { type: 'String' },
+      build: { type: 'String' },
+      sandbox: { type: 'Boolean' },
+      locale: { type: 'String' },
+      lastSeenAt: { type: 'Date' }
+    },
+    indexes: {
+      project_install: { projectId: 1, install: 1 },
+      project_token: { projectId: 1, token: 1 },
+      project_audience: { projectId: 1, sandbox: 1, platform: 1, appVersion: 1 }
+    }
+  },
+  // A push an operator sent or scheduled. `audience` { platform, versions, sandbox } (shared/push.ts), `status`
+  // scheduled | sending | sent | failed, `counts` { targeted, accepted, failed, unregistered }, `reasons` { <APNs reason>: n }.
+  Push: {
+    fields: {
+      project: { type: 'Pointer', targetClass: 'Project' },
+      title: { type: 'String' },
+      body: { type: 'String' },
+      payload: { type: 'Object' },
+      audience: { type: 'Object' },
+      status: { type: 'String' },
+      sendAt: { type: 'Date' },
+      sentAt: { type: 'Date' },
+      counts: { type: 'Object' },
+      reasons: { type: 'Object' },
+      error: { type: 'String' },
+      createdBy: { type: 'String' }
+    },
+    indexes: {
+      project_created: { _p_project: 1, _created_at: -1 }
+    }
+  },
+  // What the app reported about its notifications, one row per project, day (YYYY-MM-DD, UTC), kind, detail and action
+  // (sent | opened | tried | closed), written by server/utils/push.ts from what Redis counted. A HelpBites push is kind
+  // `push` with its id as `detail`; any other kind is one of the app's local notifications. `installs` is a HyperLogLog
+  // estimate of the different installs that day.
+  PushStat: {
+    fields: {
+      project: { type: 'Pointer', targetClass: 'Project' },
+      projectId: { type: 'String' },
+      day: { type: 'String' },
+      kind: { type: 'String' },
+      detail: { type: 'String' },
+      action: { type: 'String' },
+      count: { type: 'Number' },
+      installs: { type: 'Number' }
+    },
+    indexes: {
+      project_day: { projectId: 1, day: 1 },
+      project_kind_detail: { projectId: 1, kind: 1, detail: 1 }
     }
   },
   // A lead form (server/utils/leadForms.ts): a waitlist or interest form read and posted at

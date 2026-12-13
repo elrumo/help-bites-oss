@@ -58,7 +58,9 @@ const SESSION_ONLY = [
   'contact-sources/[id]/run.post.ts',
   'transfers/index.post.ts',
   'transfers/inspect.post.ts',
-  'transfers/upload.post.ts'
+  'transfers/upload.post.ts',
+  'push/settings.put.ts',
+  'push/settings.delete.ts'
 ]
 
 describe('credential and access routes need a signed-in person', () => {

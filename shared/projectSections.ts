@@ -21,6 +21,7 @@ export const PROJECT_SECTION_GROUPS: Record<string, SectionGroup | null> = {
   contacts: 'grow',
   forms: 'grow',
   email: 'grow',
+  push: 'grow',
   revenue: 'grow',
   pricing: 'grow',
   pages: 'site',

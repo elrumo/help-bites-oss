@@ -109,6 +109,10 @@ export const WORKSPACE_DATA: Record<string, DataRule> = {
   LeadForm: { scope: 'project' },
   PricingTable: { scope: 'project' },
   PricingStat: { scope: 'project' },
+  // App installs register again at their next launch, so they are deleted with the project but not exported.
+  PushInstall: { scope: 'project', exported: false },
+  Push: { scope: 'project' },
+  PushStat: { scope: 'project' },
   // Its file goes with the project's `<projectId>/` prefix.
   LeadFile: { scope: 'project' },
   LeadFormResponse: { scope: 'project' },

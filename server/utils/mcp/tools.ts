@@ -674,6 +674,33 @@ export const MCP_TOOLS: readonly McpTool[] = [
     params: { id: id('pricing table'), days: { type: 'integer', maximum: 365, description: 'How many days back (default 30).' } }
   },
   {
+    name: 'list_pushes', title: 'List app pushes', readOnly: true, method: 'GET', path: '/v1/admin/push',
+    description: 'The project\'s app push notifications, newest first, each with how many installs it targeted, how many APNs accepted, failed or found gone, and the opens the app reported with the open rate; the registered installs by platform, version and sandbox; and whether the APNs key is set.',
+    params: { project: projectId, limit: limit(200) }
+  },
+  {
+    name: 'send_push', title: 'Send an app push', destructive: true, method: 'POST', path: '/v1/admin/push',
+    description: 'Sends (or schedules, with `sendAt`) a push notification to the app\'s installs. Needs the project\'s APNs key (set in the panel). Use `audience.sandbox: true` for a test send to development builds only. It reaches real people: confirm the wording and the audience with the user first.',
+    params: {
+      project: projectId,
+      title: { type: 'string', description: 'Up to 120 characters. A title or a body is needed.' },
+      body: { type: 'string', description: 'Up to 500 characters.' },
+      payload: { type: 'object', description: 'Extra keys for the app, flat JSON up to 2 KB, such as { "whatsNew": "1.4" }. `aps` and `hbPush` are taken.' },
+      audience: { type: 'object', description: '{ platform: ios | macos | all, versions: ["1.4.0"], sandbox: true for development builds only (default false: release builds) }.' },
+      sendAt: { type: 'string', description: 'ISO date and time, up to 60 days ahead. Default: now.' }
+    }
+  },
+  {
+    name: 'delete_push', title: 'Delete an app push', destructive: true, method: 'DELETE', path: '/v1/admin/push/{id}',
+    description: 'Cancels a scheduled push (it never goes), or removes a sent one from the list. Confirm with the user first.',
+    params: { id: id('push'), project: projectId }
+  },
+  {
+    name: 'get_push_stats', title: 'App notification numbers', readOnly: true, method: 'GET', path: '/v1/admin/push/stats',
+    description: 'What the app reported about its notifications, by day: HelpBites pushes opened (kind `push`, detail the push id) and the app\'s own local notifications by kind and detail, each sent, opened, tried and closed, with counts and different installs.',
+    params: { project: projectId, days: { type: 'integer', maximum: 365, description: 'How many days back (default 30).' } }
+  },
+  {
     name: 'suggest_pricing', title: 'Suggest pricing with AI', method: 'POST', path: '/v1/admin/pricing-tables/{id}/suggest',
     description: 'Proposes plan names, features and prices from the project\'s GitHub repos, Stripe, revenue and the table\'s numbers. Saves nothing: show the draft to the user, then apply it with update_pricing_table if they agree.',
     params: {
@@ -2953,7 +2980,7 @@ export type McpRequest = { method: McpTool['method'], url: string, body?: Record
 export const RESERVED_PATH_WORDS = new Set([
   'alerts', 'analyses', 'analyze', 'attachments', 'batch', 'bulk', 'comments', 'config', 'connect', 'deliveries', 'events', 'export',
   'from-feedback', 'import', 'links', 'merge', 'preferences', 'preview', 'providers', 'render', 'reports', 'roadmap', 'schedule', 'send',
-  'servers', 'starters', 'stats', 'subscribe', 'subscription', 'suggest-merges', 'suggest-public-description', 'suggest-title', 'test', 'upload'
+  'servers', 'settings', 'starters', 'stats', 'subscribe', 'subscription', 'suggest-merges', 'suggest-public-description', 'suggest-title', 'test', 'upload'
 ])
 
 /** What may stand in a URL path: ids, slugs and keys are letters, digits, dashes and underscores, and never a word that names a sibling route. */

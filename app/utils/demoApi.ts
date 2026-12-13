@@ -10,6 +10,8 @@ import { DEFAULT_PROJECT_STYLE, resolveStyle, styleLayers, validateProjectStyle 
 import { leadResultsOverview, presetForm, surveyForm, tallyLeadResponses, type LeadFormResponse } from '#shared/leadForms'
 import { DEFAULT_PRICING_CHECKOUT, DEFAULT_PRICING_EXPERIMENT, DEFAULT_PRICING_OPTIONS, DEFAULT_PRICING_STYLE, addFunnel, buildPublicPricing, emptyFunnel, pricingTexts, starterPricing, type PricingFunnel, type PricingSnapshot } from '#shared/pricing'
 import { ALL_LEADS_SEGMENT, leadFormSegmentFilter } from '#shared/segments'
+import { PUSH_KIND, emptyPushCounts } from '#shared/push'
+import type { PushItem, PushNotificationTotals, PushStatRow } from '~~/server/utils/push'
 import { DEFAULT_CHANGELOG_CONFIG, validateChangelogConfig, type ChangelogEntry, type ChangelogRelease } from '#shared/changelog'
 import { DEFAULT_BLOG_CONFIG, type BlogPost } from '#shared/blog'
 import { DEFAULT_LEGAL_CONFIG } from '#shared/legal/config'
@@ -182,6 +184,47 @@ function demoPricingStats(days: number) {
     addFunnel(total, funnel)
   }
   return { total, days: series, experiment: null, conversions: null }
+}
+
+// Push: a release announcement with its numbers, a sale waiting to go and a test send.
+const demoPushInstalls = [
+  { platform: 'ios', appVersion: '2.4.0', sandbox: false, count: 268 },
+  { platform: 'ios', appVersion: '2.3.1', sandbox: false, count: 97 },
+  { platform: 'macos', appVersion: '2.4.0', sandbox: false, count: 51 },
+  { platform: 'ios', appVersion: '2.4.0', sandbox: true, count: 2 }
+]
+function demoPushes(): PushItem[] {
+  const sent = (minutes: number) => ({ status: 'sent' as const, sendAt: ago(minutes), sentAt: ago(minutes - 1), createdAt: ago(minutes) })
+  return [
+    { id: 'Pu5hDemo01', title: 'Version 2.4 is here', body: 'Offline mode and a faster sync. Tap to see what changed.', payload: { whatsNew: '2.4.0' }, audience: { platform: null, versions: [], sandbox: false }, ...sent(60 * 24 * 2), counts: { targeted: 412, accepted: 402, failed: 7, unregistered: 3 }, reasons: { BadDeviceToken: 5, DeviceTokenNotForTopic: 2 }, error: '', opened: { count: 131, installs: 118 }, openRate: 118 / 402 },
+    { id: 'Pu5hDemo02', title: 'Weekend sale', body: 'Pro is 30% off until Sunday.', payload: {}, audience: { platform: 'ios', versions: ['2.4.0'], sandbox: false }, status: 'scheduled', sendAt: ago(-60 * 24 * 2), sentAt: null, createdAt: ago(30), counts: emptyPushCounts(), reasons: {}, error: '', opened: { count: 0, installs: 0 }, openRate: null },
+    { id: 'Pu5hDemo03', title: 'Test', body: 'Does this reach my phone?', payload: { whatsNew: '2.4.0' }, audience: { platform: null, versions: [], sandbox: true }, ...sent(60 * 24 * 3), counts: { targeted: 2, accepted: 2, failed: 0, unregistered: 0 }, reasons: {}, error: '', opened: { count: 1, installs: 1 }, openRate: 0.5 }
+  ]
+}
+
+// What the app reported over the last few days: its own reminders, an update alert and the pushes' opens.
+function demoPushStats(days: number) {
+  const rows: PushStatRow[] = []
+  for (let i = Math.min(days, 7) - 1; i >= 0; i--) {
+    const day = ago(60 * 24 * i).slice(0, 10)
+    const sent = 40 + ((i * 13) % 17)
+    rows.push({ day, kind: 'comeBack', detail: 'glow', action: 'sent', count: sent, installs: sent - 2 })
+    rows.push({ day, kind: 'comeBack', detail: 'glow', action: 'opened', count: Math.round(sent * 0.3), installs: Math.round(sent * 0.28) })
+    rows.push({ day, kind: 'comeBack', detail: 'glow', action: 'tried', count: Math.round(sent * 0.2), installs: Math.round(sent * 0.2) })
+    rows.push({ day, kind: 'comeBack', detail: 'glow', action: 'closed', count: Math.round(sent * 0.5), installs: Math.round(sent * 0.45) })
+    if (i <= 2) rows.push({ day, kind: 'update', detail: '2.4.0', action: 'sent', count: 60 - i * 15, installs: 60 - i * 15 }, { day, kind: 'update', detail: '2.4.0', action: 'opened', count: 21 - i * 5, installs: 20 - i * 5 })
+  }
+  if (days >= 3) rows.push({ day: ago(60 * 24 * 2).slice(0, 10), kind: PUSH_KIND, detail: 'Pu5hDemo01', action: 'opened', count: 97, installs: 88 }, { day: ago(60 * 24 * 3).slice(0, 10), kind: PUSH_KIND, detail: 'Pu5hDemo03', action: 'opened', count: 1, installs: 1 })
+  if (days >= 2) rows.push({ day: ago(60 * 24).slice(0, 10), kind: PUSH_KIND, detail: 'Pu5hDemo01', action: 'opened', count: 34, installs: 30 })
+  rows.sort((a, b) => a.day.localeCompare(b.day))
+  const totals = new Map<string, PushNotificationTotals>()
+  for (const row of rows.filter(r => r.kind !== PUSH_KIND)) {
+    const entry = totals.get(`${row.kind}\t${row.detail}`) || { kind: row.kind, detail: row.detail, actions: {} }
+    const now = entry.actions[row.action] || { count: 0, installs: 0 }
+    entry.actions[row.action] = { count: now.count + row.count, installs: now.installs + row.installs }
+    totals.set(`${row.kind}\t${row.detail}`, entry)
+  }
+  return { since: ago(60 * 24 * (days - 1)).slice(0, 10), days: rows, notifications: [...totals.values()] }
 }
 
 function demoLeadFormWithStats() {
@@ -1110,6 +1153,12 @@ const routes: [string, RegExp, (req: Req) => unknown][] = [
     return demoPricingStats(Number(query.days) || 30)
   }],
   ['GET', /^\/admin\/stripe\/catalog$/, () => ({ connected: false, catalog: null, paymentLinks: false, error: '' })],
+
+  ['GET', /^\/admin\/push$/, ({ query }) => {
+    const groups = query.project === 'acme' ? demoPushInstalls : []
+    return { settings: { configured: true, keyId: 'ABC123DEFG', teamId: 'TEAM123456', bundleId: 'com.acme.app', updatedAt: ago(60 * 24 * 20) }, pushes: query.project === 'acme' ? demoPushes() : [], installs: { total: groups.reduce((sum, g) => sum + g.count, 0), groups } }
+  }],
+  ['GET', /^\/admin\/push\/stats$/, ({ query }) => (query.project === 'acme' ? demoPushStats(Math.min(365, Math.max(1, Number(query.days) || 30))) : { since: '', days: [], notifications: [] })],
 
   ['GET', /^\/admin\/contact-sources$/, () => ({ sources: [], kinds: [{ kind: 'parse', label: 'Parse Server' }, { kind: 'postgres', label: 'Postgres / Supabase' }, { kind: 'firestore', label: 'Firebase / Firestore' }], ready: true })],
 

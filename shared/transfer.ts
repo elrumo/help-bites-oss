@@ -46,6 +46,8 @@ export const IMPORT_ORDER = [
   'OnboardingCompletion',
   'PricingTable',
   'PricingStat',
+  'Push',
+  'PushStat',
   'CmsComponent',
   'CmsEntry',
   'CmsChatMessage',
@@ -152,6 +154,8 @@ export const ID_PATHS: Record<string, Record<string, string>> = {
   ContactSegment: { 'filter.rules.*.value': 'LeadForm' },
   // Its pointers move by themselves; the copies the reports query by need the same new ids.
   PricingStat: { tableId: 'PricingTable', projectId: 'Project' },
+  // A push's numbers name it in `detail`; a local notification's detail is not an id and stays as it was.
+  PushStat: { projectId: 'Project', detail: 'Push' },
   // The project's id beside its pointer, which the revenue reports query by.
   StripeAccount: { projectId: 'Project' },
   RevenueSource: { projectId: 'Project' },
@@ -162,7 +166,7 @@ export const ID_PATHS: Record<string, Record<string, string>> = {
 /** Fields that mean something only on the instance they came from. */
 export const DROP_FIELDS: Record<string, string[]> = {
   // legalLinks holds absolute URLs on the source instance; the next legal publish rebuilds them here.
-  Project: ['repos', 'repoIds', 'telegram', 'changelogRun', 'legalLinks'],
+  Project: ['repos', 'repoIds', 'telegram', 'push', 'changelogRun', 'legalLinks'],
   EmailTemplate: ['lastActorId'],
   EmailLog: ['actorId'],
   BoardItemComment: ['actorId'],

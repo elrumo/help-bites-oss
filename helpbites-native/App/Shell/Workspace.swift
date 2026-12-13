@@ -67,7 +67,7 @@ enum SectionGroup: String, CaseIterable {
 /// A project's sections, nested under it in the sidebar like a Linear team's. The cases run in
 /// sidebar order.
 enum ProjectSection: String, CaseIterable, Identifiable, Hashable {
-  case overview, conversations, knowledge, assistants, tickets, feedback, board, changelog, onboarding, contacts, forms, email, revenue, pricing, pages, blog, legal, brand, errors, flags, dev, settings
+  case overview, conversations, knowledge, assistants, tickets, feedback, board, changelog, onboarding, contacts, forms, email, push, revenue, pricing, pages, blog, legal, brand, errors, flags, dev, settings
   var id: String { rawValue }
   var label: String {
     switch self {
@@ -89,6 +89,7 @@ enum ProjectSection: String, CaseIterable, Identifiable, Hashable {
     case .brand: "Brand"
     case .pages: "Pages"
     case .email: "Email"
+    case .push: "Push"
     case .flags: "Flags"
     case .errors: "Errors"
     case .dev: "Install & API"
@@ -107,6 +108,7 @@ enum ProjectSection: String, CaseIterable, Identifiable, Hashable {
     case .feedback: "lightbulb"
     case .board: "rectangle.split.3x1"
     case .email: "envelope"
+    case .push: "bell.badge"
     case .revenue: "dollarsign.circle"
     case .pricing: "tag"
     case .changelog: "scroll"
@@ -127,7 +129,7 @@ enum ProjectSection: String, CaseIterable, Identifiable, Hashable {
     case .overview, .settings: nil
     case .conversations, .knowledge, .assistants, .tickets: .support
     case .feedback, .board, .changelog, .onboarding: .product
-    case .contacts, .forms, .email, .revenue, .pricing: .grow
+    case .contacts, .forms, .email, .push, .revenue, .pricing: .grow
     case .pages, .blog, .legal, .brand: .site
     case .errors, .flags, .dev: .build
     }

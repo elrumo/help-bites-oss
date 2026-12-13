@@ -1092,6 +1092,48 @@
       }
     },
     {
+      "id": "app-push",
+      "name": "App push notifications",
+      "category": "marketing",
+      "summary": "Push notifications to an iPhone, iPad or Mac app through Apple's push service, with the project's own APNs token key (.p8, key id, team id, bundle id; sealed, never shown again). The app registers each install through a public pk_ route (a random install id, the token, ios or macos, version, build, sandbox and language; nothing personal) and forgets it there; Apple's Unregistered answer drops a token. The Push section composes a push (title, body, a flat JSON payload), picks who gets it (all, one platform, some versions, or only sandbox installs as a test), sends it now or at a time, and shows per push how many were targeted, accepted, failed and unregistered, how many opened it and the open rate. The app also reports its own notifications (sent, opened, tried, closed, by kind and detail) through a second public route, counted per day with unique installs. Web, native and MCP.",
+      "editions": [
+        "community",
+        "cloud"
+      ],
+      "plan": "all",
+      "status": "beta",
+      "web": {
+        "panel": [
+          "app/pages/projects/[id]/push.vue"
+        ]
+      },
+      "native": {
+        "folders": [
+          "helpbites-native/App/Features/Push"
+        ],
+        "parity": "tests/pushNativeParity.test.ts"
+      },
+      "api": {
+        "prefixes": [
+          "/v1/push",
+          "/v1/admin/push"
+        ],
+        "docs": "docs/PUSH.md"
+      },
+      "embed": {
+        "web": null,
+        "swift": "docs/PUSH.md#plug-and-play-swift",
+        "customize": [
+          "the payload's keys, for the app to act on",
+          "the events' kinds and details, the app's own"
+        ]
+      },
+      "landing": {
+        "listed": false,
+        "key": null
+      }
+    },
+    {
       "id": "error-tracking",
       "name": "Error tracking",
       "category": "dev",

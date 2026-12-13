@@ -24,6 +24,7 @@ import ssr from '../../docs/SSR.md'
 import style from '../../docs/STYLE.md'
 import support from '../../docs/SUPPORT.md'
 import pricing from '../../docs/PRICING.md'
+import push from '../../docs/PUSH.md'
 import revenue from '../../docs/REVENUE.md'
 import setup from '../../docs/SETUP.md'
 import transfer from '../../docs/TRANSFER.md'
@@ -56,6 +57,7 @@ const SOURCES: Record<string, string> = {
   'STYLE.md': style,
   'SUPPORT.md': support,
   'PRICING.md': pricing,
+  'PUSH.md': push,
   'REVENUE.md': revenue,
   'SETUP.md': setup,
   'TRANSFER.md': transfer

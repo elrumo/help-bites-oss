@@ -472,6 +472,10 @@ where you meet them in the panel; ask the server for the live list with `tools/l
 | `publish_pricing_table` | Make the table live: asks first. |
 | `get_stripe_catalog` | Stripe products, prices and payment links to link plans to. |
 | `get_pricing_stats` | Views, clicks, purchases and revenue, and the A/B test result. |
+| `list_pushes` | App push notifications sent and scheduled, with their numbers, the APNs settings (never the key) and the installs by platform and version. |
+| `send_push` | Send a push to the app's installs now or at a time (all, a platform, some versions, or sandbox installs as a test): asks first. |
+| `delete_push` | Remove a push, cancelling it if it is still scheduled: asks first. |
+| `get_push_stats` | Opens and the app's own notification events, by day and by kind. |
 | `suggest_pricing` | AI proposal for plans, features and prices, from the repos and Stripe. |
 | `add_pricing_variant` | Copy a table to test against it. |
 | `start_pricing_experiment` | Start an A/B test: asks first. |

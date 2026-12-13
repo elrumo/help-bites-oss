@@ -692,6 +692,15 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
   unsubscribe headers.
 - **Event webhook.** Signed notifications when a subscription or suppression
   changes.
+- **App push notifications.** With the project's APNs token key (Push → Settings),
+  an iPhone, iPad or Mac app registers each install through a public route (a random
+  id, the token, platform, version, build, sandbox and language, nothing personal).
+  Compose a title, a body and a small JSON payload, send it to all installs, one
+  platform, some versions, or only sandbox installs as a test, now or at a time, and
+  see per push how many Apple accepted, how many failed or were gone, and how many
+  opened it. The app can report its own notifications too (sent, opened, tried,
+  closed, by kind and detail), shown by day with unique installs. See
+  [`PUSH.md`](PUSH.md).
 
 ## 8. Errors and feature flags
 

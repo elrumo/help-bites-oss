@@ -113,6 +113,13 @@ export const DOCS: readonly DocPage[] = [
     file: 'PRICING.md'
   },
   {
+    slug: 'push',
+    title: 'App push notifications',
+    description: 'Send push notifications to your iPhone, iPad and Mac app with your own APNs key: register installs from the app, send to all, a platform, some versions or test installs, now or later, and see who opened each one.',
+    group: 'Guides',
+    file: 'PUSH.md'
+  },
+  {
     slug: 'forms',
     title: 'Lead forms',
     description: 'Waitlists, "notify me" boxes, interest forms and questionnaires on your site, in your app or on a hosted page: every sign-up becomes a contact, with double opt-in, a welcome email and a sequence, and every questionnaire answer a response to add up.',

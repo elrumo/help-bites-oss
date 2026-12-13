@@ -39,6 +39,7 @@ const EXCLUDED: { routes: RegExp, why: string }[] = [
   { routes: /^((GET|POST) \/v1\/admin\/workspace\/export|\w+ \/v1\/admin\/transfers(\/\w+)?)$/, why: 'Moving a workspace between servers.' },
   { routes: /^(POST \/v1\/admin\/devices|DELETE \/v1\/admin\/devices\/\{\})$/, why: 'Push notification tokens of a phone.' },
   { routes: /^\w+ \/v1\/admin\/telegram(\/connect)?$/, why: 'Connecting Telegram: a bot token.' },
+  { routes: /^(PUT|DELETE) \/v1\/admin\/push\/settings$/, why: 'The app\'s APNs key: a credential, set in the panel.' },
   { routes: /^(POST \/v1\/admin\/(revenue|stripe)\/connect|DELETE \/v1\/admin\/(revenue|stripe))$/, why: 'Connecting and disconnecting revenue sources and Stripe: credentials.' },
   { routes: /^(POST \/v1\/admin\/github\/install|DELETE \/v1\/admin\/github\/installations\/\{\})$/, why: 'Connecting and disconnecting GitHub: access.' },
   { routes: /^(POST \/v1\/admin\/errors\/(connect|servers)|(PUT|DELETE) \/v1\/admin\/errors\/servers\/\{\}|GET \/v1\/admin\/errors\/servers\/\{\}\/teams)$/, why: 'Error tracker servers and connections: tokens.' },
@@ -59,7 +60,7 @@ const EXCLUDED: { routes: RegExp, why: string }[] = [
   // ---- one-off bulk imports from other systems ----
   { routes: /^POST \/v1\/(admin\/(blog\/import|changelog\/(entries|comments|subscriptions)\/import)|feedback\/import)$/, why: 'Bulk imports from other systems.' },
   // ---- what customers and host apps use, not operators ----
-  { routes: /^\w+ \/v1\/(anonymous|conversations|subscribe|tickets|track|unsubscribe|forms|onboarding|pricing)(\/.*)?$/, why: 'The chat widget, sign-ups, tickets, tracking, forms, onboarding and checkout customers use.' },
+  { routes: /^\w+ \/v1\/(anonymous|conversations|subscribe|tickets|track|unsubscribe|forms|onboarding|pricing|push)(\/.*)?$/, why: 'The chat widget, sign-ups, tickets, tracking, forms, onboarding, checkout and app installs customers use.' },
   { routes: /^(GET \/v1\/(blog|blog\/\{\}|blog\/\{\}\/comments|brand\/\{\}|changelog|changelog\/\{\}|changelog\/subscription|cms\/\{\}\/entries|cms\/\{\}\/entries\/\{\}|hub\/\{\}|hub\/\{\}\/loader|legal\/\{\}|legal\/\{\}\/\{\}|projects\/\{\}\/(blog|changelog)\.rss|projects\/\{\}\/public)|POST \/v1\/(blog\/\{\}\/reactions|changelog\/(subscribe|subscribe\/confirm|subscribe\/unsubscribe|\{\}\/comments)))$/, why: 'The public site: blog, changelog, pages, hub, legal documents, feeds and reader actions.' },
   { routes: /^(GET|PUT) \/v1\/feedback\/(preferences|\{\}\/subscription)$|^POST \/v1\/feedback\/(\{\}\/(vote|reactions)|\{\}\/comments\/\{\}\/reactions)$/, why: 'Votes, reactions and subscriptions made as a customer.' },
   { routes: /^(DELETE \/v1\/(end-users|messages)\/\{\}|POST \/v1\/messages\/\{\}\/reactions|(GET|PATCH) \/v1\/share\/emails\/\{\})$/, why: 'Server-to-server erasure, a customer unsending or reacting to a message, and the public email share link.' },

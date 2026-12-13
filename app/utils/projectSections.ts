@@ -20,6 +20,7 @@ export const projectSections: ProjectSection[] = [
   { path: 'contacts', label: 'Contacts', icon: 'i-lucide-users' },
   { path: 'forms', label: 'Forms', icon: 'i-lucide-clipboard-list' },
   { path: 'email', label: 'Email', icon: 'i-lucide-mail' },
+  { path: 'push', label: 'Push', icon: 'i-lucide-bell-ring' },
   { path: 'revenue', label: 'Revenue', icon: 'i-lucide-circle-dollar-sign' },
   { path: 'pricing', label: 'Pricing', icon: 'i-lucide-tags' },
   { path: 'pages', label: 'Pages', icon: 'i-lucide-layout-template' },

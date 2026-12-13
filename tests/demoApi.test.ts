@@ -181,3 +181,15 @@ test('the demo shows a published pricing table with written prices', async () =>
   expect(stats.total.visitors).toBe(stats.days.reduce((sum: number, d: any) => sum + d.visitors, 0))
   expect(stats.total.revenue.usd).toBeGreaterThan(0)
 })
+
+test('the demo shows push: installs, pushes with their numbers, and what the app reported', async () => {
+  const { settings, pushes, installs } = await demoApi<any>('/admin/push', { query: { project: 'acme' } })
+  expect(settings.configured).toBe(true)
+  expect(installs.total).toBe(installs.groups.reduce((sum: number, g: any) => sum + g.count, 0))
+  const sent = pushes.find((p: any) => p.status === 'sent' && !p.audience.sandbox)
+  expect(sent.counts.targeted).toBe(sent.counts.accepted + sent.counts.failed + sent.counts.unregistered)
+  const stats = await demoApi<any>('/admin/push/stats', { query: { project: 'acme', days: 30 } })
+  const opens = stats.days.filter((r: any) => r.kind === 'push' && r.detail === sent.id)
+  expect(opens.reduce((sum: number, r: any) => sum + r.installs, 0)).toBe(sent.opened.installs)
+  expect(stats.notifications.map((n: any) => n.kind)).not.toContain('push')
+})

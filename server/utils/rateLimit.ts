@@ -129,5 +129,13 @@ export const LIMITS = {
   inboundPerSender: { limit: 20, window: 3600 },
   inboundPerProject: { limit: 300, window: 3600 },
   // Pages and the CMS delivery API: a site build can read many entries at once.
-  cmsReadsPerIp: { limit: 1200, window: 60 }
+  cmsReadsPerIp: { limit: 1200, window: 60 },
+  // App push: an install registers at each launch, and reports its notifications as they happen; carrier NAT
+  // puts many phones behind one address. The project caps keep a flood from filling its installs and stats.
+  pushInstallsPerIp: { limit: 300, window: 3600 },
+  pushInstallsPerProject: { limit: 5000, window: 3600 },
+  pushEventsPerIp: { limit: 600, window: 60 },
+  pushEventsPerProject: { limit: 6000, window: 60 },
+  // Each one reaches every install it targets.
+  pushSendsPerProject: { limit: 30, window: 3600 }
 } as const

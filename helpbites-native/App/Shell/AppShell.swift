@@ -164,6 +164,7 @@ struct RouteView: View {
       case .feedback: FeedbackScreen(projectId: id)
       case .board: BoardScreen(projectId: id)
       case .email: EmailLibraryScreen(projectId: id)
+      case .push: PushScreen(projectId: id)
       case .flags: FlagsScreen(projectId: id)
       case .errors: ErrorsScreen(projectId: id)
       case .dev: ProjectDevScreen(projectId: id)
