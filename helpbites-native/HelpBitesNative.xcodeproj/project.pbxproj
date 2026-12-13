@@ -70,6 +70,7 @@
 		367BBF05A3E9A284E35B0BC4 /* SavedReplies.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1992ADC9479FCC8AA835644 /* SavedReplies.swift */; };
 		36C3A0892A450753190941C0 /* ConnectionsErrors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 601798B799E5F51D6D54DC67 /* ConnectionsErrors.swift */; };
 		37CD212EA34793247DE48519 /* RevenueModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E7E2AD55AC0892685EA1D8E /* RevenueModels.swift */; };
+		3821E8FA32D3A92EF06EF19B /* LeadFormResults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 716FF95D3A5635E14FCAF4C5 /* LeadFormResults.swift */; };
 		38CDC65227CD2FE6F85361A6 /* Connectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20B1B32153B6C5A0C64E4C90 /* Connectivity.swift */; };
 		3AF7B3A88A3ED906C8A2F103 /* ErrorReportsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 804FA1F2135D8B709BE9946E /* ErrorReportsSheet.swift */; };
 		3B2CB8C89BA91A04DE370CEB /* EmailActionSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 994B21B0BA5D44F33314C606 /* EmailActionSheets.swift */; };
@@ -185,7 +186,6 @@
 		B58047DA669F5FAFA74DEB89 /* BrandAssetSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38F8D2D6865E1FFC4CFDE887 /* BrandAssetSheet.swift */; };
 		B5E1FAB3CDDE780424D95CA5 /* TestflightSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913050CBAD078D07EAAD064 /* TestflightSection.swift */; };
 		B982765FE7B22938AD5E87BE /* MacShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99B776E74CB4112F4D0EB6B6 /* MacShell.swift */; };
-		B9C963F26F7FA2DA57294CC1 /* LeadFormResponses.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85095433F521BB487B31BA42 /* LeadFormResponses.swift */; };
 		B9D55CD86EE83CAC23EAA59D /* AssistantModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6FEF3D31E62C471E5EA0584 /* AssistantModels.swift */; };
 		BBCDD521CEB807AE0C8DFA7C /* UsageScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE4DB7348D8A793EC7B5DD0C /* UsageScreen.swift */; };
 		BCAF3040D52B6572E6910794 /* ConnectErrorTrackingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40774513B4DFF4DFA8E3B07 /* ConnectErrorTrackingSheet.swift */; };
@@ -353,6 +353,7 @@
 		706CDACB857404128A73530C /* LegalScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalScreen.swift; sourceTree = "<group>"; };
 		7119627BEEC60A69B83402E5 /* BlogModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlogModels.swift; sourceTree = "<group>"; };
 		712AD1B99B5397775077B1C0 /* ShareModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareModel.swift; sourceTree = "<group>"; };
+		716FF95D3A5635E14FCAF4C5 /* LeadFormResults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadFormResults.swift; sourceTree = "<group>"; };
 		7505958314324AEB585815E9 /* BrandModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrandModels.swift; sourceTree = "<group>"; };
 		750EFCF0C58463B07E6B9049 /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreen.swift; sourceTree = "<group>"; };
 		759C3F8E40F4130D122D7DAF /* ChangelogStyleSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangelogStyleSheet.swift; sourceTree = "<group>"; };
@@ -368,7 +369,6 @@
 		804FA1F2135D8B709BE9946E /* ErrorReportsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorReportsSheet.swift; sourceTree = "<group>"; };
 		843921FF3A1A1DEF70413574 /* RevenueSources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RevenueSources.swift; sourceTree = "<group>"; };
 		84B147D62FD0297A61E28D0A /* AssistantDetailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantDetailScreen.swift; sourceTree = "<group>"; };
-		85095433F521BB487B31BA42 /* LeadFormResponses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadFormResponses.swift; sourceTree = "<group>"; };
 		853CBA686AC8E4445BF2F19A /* ContactBillingSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactBillingSection.swift; sourceTree = "<group>"; };
 		88D56F686CAAD419199DB268 /* FeedbackBoardSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackBoardSettings.swift; sourceTree = "<group>"; };
 		89AC228969303619C3148640 /* ChangelogScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangelogScreen.swift; sourceTree = "<group>"; };
@@ -942,7 +942,7 @@
 			children = (
 				9A482DC76579830C78A025F6 /* LeadFileRows.swift */,
 				99A0AB16863B6175907E9D2A /* LeadFormLanguages.swift */,
-				85095433F521BB487B31BA42 /* LeadFormResponses.swift */,
+				716FF95D3A5635E14FCAF4C5 /* LeadFormResults.swift */,
 				07FE52C1457DC5DDF7BFEFAE /* LeadFormScreen.swift */,
 				B37664C67864B24DD145CE81 /* LeadFormsModels.swift */,
 				69FB6AC60E1C5556C63912BC /* LeadFormsScreen.swift */,
@@ -1217,7 +1217,7 @@
 				F93B357EA692E10449C7D62A /* LanguageControls.swift in Sources */,
 				171FF974D8772B2FD27679B0 /* LeadFileRows.swift in Sources */,
 				559A10DD10F3F857A1C01CD4 /* LeadFormLanguages.swift in Sources */,
-				B9C963F26F7FA2DA57294CC1 /* LeadFormResponses.swift in Sources */,
+				3821E8FA32D3A92EF06EF19B /* LeadFormResults.swift in Sources */,
 				70EF86D64D9D429F5ACEF928 /* LeadFormScreen.swift in Sources */,
 				A79728F75CBFF3BE99BFAFAD /* LeadFormsModels.swift in Sources */,
 				5CCC94878A078DB13F030506 /* LeadFormsScreen.swift in Sources */,

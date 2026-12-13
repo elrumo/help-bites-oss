@@ -982,7 +982,7 @@
       "id": "lead-forms",
       "name": "Lead forms, waitlists and questionnaires",
       "category": "marketing",
-      "summary": "Waitlist, \"notify me\" and interest forms, from a single email box to custom fields and file uploads, on a site (forms.js or plain HTML), a hosted page, in a SwiftUI app or over the API, in the visitor's language. Leads become contacts marked Added via: Lead form, in a segment made for each form, with optional double opt-in, a welcome email from a template and a sequence; files they send are kept privately for the team. Questionnaires keep each answered form as a response instead (no contact, no address or IP), with multiple choice and hidden answers sent by the app, added up in the panel, listed and exported as CSV.",
+      "summary": "Waitlist, \"notify me\" and interest forms, from a single email box to custom fields and file uploads, on a site (forms.js or plain HTML), a hosted page, in a SwiftUI app or over the API, in the visitor's language. Leads become contacts marked Added via: Lead form, in a segment made for each form, with optional double opt-in, a welcome email from a template and a sequence; files they send are kept privately for the team. Questionnaires keep each answered form as a response instead (no contact, no address or IP), with multiple choice (an \"Other\" answer typed in, a most-choices limit) and hidden answers sent by the app, listed and exported as CSV. Every form has an Edit and a Results view: an overview (this week against last, 30 days by day, languages, completion), each question added up with the newest written answers, and AI reviews of the answers kept with their date.",
       "editions": [
         "community",
         "cloud"
@@ -994,7 +994,7 @@
           "app/pages/projects/[id]/forms/index.vue",
           "app/pages/projects/[id]/forms/[formId].vue",
           "app/components/contacts/LeadFileList.vue",
-          "app/components/contacts/LeadFormResponses.vue"
+          "app/components/contacts/LeadFormResults.vue"
         ],
         "public": [
           "/f/:pk/:key",

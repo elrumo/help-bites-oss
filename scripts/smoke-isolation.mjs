@@ -286,6 +286,10 @@ await attempt('edit A\'s lead form', `/v1/admin/lead-forms/${leadForm.id}`, { me
 await attempt('create a lead form in A\'s project', '/v1/admin/lead-forms', { method: 'POST', body: { project: project.id, name: 'pwned' } })
 await attempt('list the leads of A\'s form', `/v1/contacts?project=${project.id}&leadForm=${leadForm.id}`)
 await attempt('translate A\'s lead form', `/v1/admin/lead-forms/${leadForm.id}/translate`, { method: 'POST', body: { locales: ['es'] } })
+await attempt('add up A\'s form\'s answers', `/v1/admin/lead-forms/${leadForm.id}/results`)
+await attempt('list A\'s form\'s AI reviews', `/v1/admin/lead-forms/${leadForm.id}/reviews`)
+await attempt('review A\'s form with AI', `/v1/admin/lead-forms/${leadForm.id}/reviews`, { method: 'POST', body: { locale: 'en' } })
+await attempt('delete an AI review of A\'s form', `/v1/admin/lead-forms/${leadForm.id}/reviews/anything`, { method: 'DELETE' })
 await attempt('list the files of A\'s form', `/v1/admin/lead-files?project=${project.id}&form=${leadForm.id}`)
 if (leadFile) {
   await attempt('download A\'s lead file', `/v1/admin/lead-files/${leadFile.id}/download`)

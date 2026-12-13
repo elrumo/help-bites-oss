@@ -68,7 +68,8 @@ export const IMPORT_ORDER = [
   'BrandAsset',
   'CmsAsset',
   'LeadFile',
-  'LeadFormResponse'
+  'LeadFormResponse',
+  'LeadFormReview'
 ] as const
 
 /** Connections that hold a credential: in an export only when the person asks for credentials. */

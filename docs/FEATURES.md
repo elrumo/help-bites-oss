@@ -640,9 +640,18 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
   or app sends). Each answer is saved on the contact. Web and native.
 - **Questionnaires.** A form that collects answers without signing anyone up: each
   answered form is kept as a response (no contact, no address or IP), one per
-  `clientId` so an app's retry counts once. The panel adds them up (a bar per
-  option, a number's spread), lists them newest first and exports them as CSV;
-  the API and MCP read the same. Web and native.
+  `clientId` so an app's retry counts once. They are listed newest first and
+  exported as CSV; the API and MCP read the same. Web and native.
+- **Choices with your own answer.** A choice or a multiple choice can add
+  **Other**, where people type their own answer, and a multiple choice can cap
+  how many it may pick. The script, the hosted page and the Swift snippet draw both.
+- **Results and AI reviews.** Every form opens on **Edit** or **Results**. Results
+  has an overview (this week against the last, 30 days by day, the latest and
+  first answer, languages, how complete answers are), each question added up
+  (a bar per option and "Other", a number's spread, the newest written answers),
+  then the responses or leads. **Review with AI** reads the answers (never emails,
+  names or phone numbers) and writes what stands out, the themes, what to act on
+  and what to change in the form; each review is kept with its date. Web and native.
 - **File uploads.** Up to three file fields per form (pictures, documents or
   either, up to 20 MB), checked by their contents and kept privately: the team
   downloads them from the contact or the form. Erasing a person deletes them.

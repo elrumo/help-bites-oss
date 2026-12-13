@@ -112,6 +112,7 @@ export const WORKSPACE_DATA: Record<string, DataRule> = {
   // Its file goes with the project's `<projectId>/` prefix.
   LeadFile: { scope: 'project' },
   LeadFormResponse: { scope: 'project' },
+  LeadFormReview: { scope: 'project' },
   // Its file goes with the project's `<projectId>/` prefix.
   BrandAsset: { scope: 'project' },
   CmsComponent: { scope: 'project' },

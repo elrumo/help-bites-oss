@@ -1400,6 +1400,22 @@ const SCHEMAS = {
       project_1: { _p_project: 1 }
     }
   },
+  // One AI review of a lead form's answers (POST /v1/admin/lead-forms/{id}/reviews): the Markdown,
+  // how many answers it covered and the language it is written in, dated by createdAt. A form keeps
+  // its newest 50 (shared/leadForms.ts LEAD_REVIEW_LIMITS.kept); deleted with its form.
+  LeadFormReview: {
+    fields: {
+      project: { type: 'Pointer', targetClass: 'Project' },
+      form: { type: 'Pointer', targetClass: 'LeadForm' },
+      text: { type: 'String' },
+      count: { type: 'Number' },
+      locale: { type: 'String' }
+    },
+    indexes: {
+      form_created: { _p_form: 1, _created_at: -1 },
+      project_1: { _p_project: 1 }
+    }
+  },
   // A file someone sent with a lead form, kept for the operator: in the bucket at
   // `storageKey` (`<projectId>/forms/<formId>/<uuid>.<ext>`), never linked publicly, and
   // downloaded through /v1/admin/lead-files/<id>. Erased with its contact.

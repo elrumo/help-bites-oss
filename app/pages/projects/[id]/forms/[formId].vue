@@ -3,7 +3,7 @@
     <PageHeader :project-id="id" :title="saved?.name || $t('projectTools.forms.form')" :crumbs="[{ label: $t('sections.forms'), to: `/projects/${id}/forms` }]">
       <template #actions>
         <UBadge v-if="saved" :label="saved.active ? $t('projectTools.forms.live') : $t('projectTools.forms.closed')" :color="saved.active ? 'success' : 'neutral'" variant="soft" size="sm" class="hidden sm:inline-flex" />
-        <UButton v-if="saved" :label="$t('projectTools.shared.save')" size="sm" :disabled="!dirty" :loading="busy === 'save'" @click="save()" />
+        <UButton v-if="saved && (view === 'edit' || dirty)" :label="$t('projectTools.shared.save')" size="sm" :disabled="!dirty" :loading="busy === 'save'" @click="save()" />
         <UDropdownMenu v-if="saved" :items="menu">
           <UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" square :aria-label="$t('projectTools.shared.more')" />
         </UDropdownMenu>
@@ -13,276 +13,264 @@
     <div v-if="loading" class="mx-auto w-full max-w-6xl space-y-3 px-6 py-8"><USkeleton v-for="n in 4" :key="n" class="h-24 w-full" /></div>
     <p v-else-if="!saved" class="px-6 py-8 text-[13px] text-error">{{ error || $t('projectTools.forms.notFound') }}</p>
 
-    <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <div class="mx-auto grid max-w-6xl gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <div class="min-w-0 space-y-5">
-          <p v-if="error" class="text-[13px] text-error">{{ error }}</p>
+    <template v-else>
+      <div class="shrink-0 border-b border-default">
+        <UTabs v-model="view" :items="views" variant="link" size="sm" :content="false" class="mx-auto w-full max-w-6xl px-6" />
+      </div>
 
-          <section class="grid gap-4 rounded-xl border border-default p-4 sm:grid-cols-2">
-            <UFormField :label="$t('projectTools.forms.name')">
-              <UInput v-model="form.name" :maxlength="LEAD_FORM_LIMITS.name" class="w-full" />
-            </UFormField>
-            <UFormField :label="$t('projectTools.forms.key')" :help="$t('projectTools.forms.keyHint')" :error="keyValid ? undefined : $t('projectTools.forms.keyInvalid')">
-              <UInput v-model="form.key" class="w-full font-mono" />
-            </UFormField>
-            <UFormField :label="$t('projectTools.forms.kind')" :help="$t(`projectTools.forms.kinds.${form.kind}Hint`)" class="sm:col-span-2">
-              <div class="inline-flex rounded-lg bg-elevated p-0.5" role="radiogroup" :aria-label="$t('projectTools.forms.kind')">
-                <button v-for="kind in LEAD_FORM_KINDS" :key="kind" type="button" role="radio" :aria-checked="form.kind === kind" class="h-7 rounded-md px-2.5 text-xs font-medium transition-colors" :class="form.kind === kind ? 'bg-default text-highlighted shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-muted hover:text-default'" @click="setKind(kind)">{{ $t(`projectTools.forms.kinds.${kind}`) }}</button>
+      <div v-if="view === 'results'" class="min-h-0 flex-1 overflow-y-auto">
+        <div class="mx-auto max-w-6xl px-6 py-8">
+          <p v-if="dirty" class="mb-4 text-xs text-warning">{{ $t('projectTools.forms.results.unsaved') }}</p>
+          <LeadFormResults :form="saved" :project-id="id" />
+        </div>
+      </div>
+
+      <div v-else class="min-h-0 flex-1 overflow-y-auto">
+        <div class="mx-auto grid max-w-6xl gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_400px]">
+          <div class="min-w-0 space-y-5">
+            <p v-if="error" class="text-[13px] text-error">{{ error }}</p>
+
+            <section class="grid gap-4 rounded-xl border border-default p-4 sm:grid-cols-2">
+              <UFormField :label="$t('projectTools.forms.name')">
+                <UInput v-model="form.name" :maxlength="LEAD_FORM_LIMITS.name" class="w-full" />
+              </UFormField>
+              <UFormField :label="$t('projectTools.forms.key')" :help="$t('projectTools.forms.keyHint')" :error="keyValid ? undefined : $t('projectTools.forms.keyInvalid')">
+                <UInput v-model="form.key" class="w-full font-mono" />
+              </UFormField>
+              <UFormField :label="$t('projectTools.forms.kind')" :help="$t(`projectTools.forms.kinds.${form.kind}Hint`)" class="sm:col-span-2">
+                <div class="inline-flex rounded-lg bg-elevated p-0.5" role="radiogroup" :aria-label="$t('projectTools.forms.kind')">
+                  <button v-for="kind in LEAD_FORM_KINDS" :key="kind" type="button" role="radio" :aria-checked="form.kind === kind" class="h-7 rounded-md px-2.5 text-xs font-medium transition-colors" :class="form.kind === kind ? 'bg-default text-highlighted shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-muted hover:text-default'" @click="setKind(kind)">{{ $t(`projectTools.forms.kinds.${kind}`) }}</button>
+                </div>
+              </UFormField>
+              <USwitch v-model="form.active" :label="$t('projectTools.forms.active')" :description="$t('projectTools.forms.activeHint')" class="sm:col-span-2" />
+            </section>
+
+            <LanguageTabs
+              :source="form.locale" :languages="languages" :active="lang" :busy="busy === 'translate'" :error="translateError"
+              @update:source="setSource" @select="lang = $event" @add="addLanguage" @remove="removeLanguage" @translate="translate"
+            />
+
+            <section class="space-y-3">
+              <div class="flex items-baseline justify-between">
+                <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.fields') }}</h3>
+                <span class="text-xs tabular-nums text-dimmed">{{ form.fields.length }} / {{ LEAD_FORM_LIMITS.fields }}</span>
               </div>
-            </UFormField>
-            <USwitch v-model="form.active" :label="$t('projectTools.forms.active')" :description="$t('projectTools.forms.activeHint')" class="sm:col-span-2" />
-          </section>
-
-          <LanguageTabs
-            :source="form.locale" :languages="languages" :active="lang" :busy="busy === 'translate'" :error="translateError"
-            @update:source="setSource" @select="lang = $event" @add="addLanguage" @remove="removeLanguage" @translate="translate"
-          />
-
-          <section class="space-y-3">
-            <div class="flex items-baseline justify-between">
-              <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.fields') }}</h3>
-              <span class="text-xs tabular-nums text-dimmed">{{ form.fields.length }} / {{ LEAD_FORM_LIMITS.fields }}</span>
-            </div>
-            <div v-for="(field, i) in form.fields" :key="field.id" class="rounded-xl border border-default p-4">
-              <div class="flex items-center gap-1">
-                <UIcon :name="FIELD_ICONS[field.type]" class="size-4 text-muted" />
-                <span class="mr-auto ml-1.5 text-xs font-medium text-muted">{{ $t(`projectTools.forms.types.${field.type}`) }}<span v-if="field.type !== 'email' && field.type !== 'name'" class="font-mono"> · {{ field.key }}</span><UBadge v-if="field.hidden" :label="$t('projectTools.forms.hidden')" color="neutral" variant="soft" size="sm" class="ml-1.5" /></span>
-                <template v-if="!lang">
-                  <UButton icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" square :disabled="i === 0" :aria-label="$t('projectTools.forms.moveUp')" @click="move(i, -1)" />
-                  <UButton icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" square :disabled="i === form.fields.length - 1" :aria-label="$t('projectTools.forms.moveDown')" @click="move(i, 1)" />
-                  <UButton icon="i-lucide-trash-2" size="xs" color="neutral" variant="ghost" square :disabled="field.type === 'email' && form.kind === 'signup'" :aria-label="$t('projectTools.forms.removeField')" @click="form.fields.splice(i, 1)" />
-                </template>
+              <div v-for="(field, i) in form.fields" :key="field.id" class="rounded-xl border border-default p-4">
+                <div class="flex items-center gap-1">
+                  <UIcon :name="LEAD_FIELD_ICONS[field.type]" class="size-4 text-muted" />
+                  <span class="mr-auto ml-1.5 text-xs font-medium text-muted">{{ $t(`projectTools.forms.types.${field.type}`) }}<span v-if="field.type !== 'email' && field.type !== 'name'" class="font-mono"> · {{ field.key }}</span><UBadge v-if="field.hidden" :label="$t('projectTools.forms.hidden')" color="neutral" variant="soft" size="sm" class="ml-1.5" /></span>
+                  <template v-if="!lang">
+                    <UButton icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" square :disabled="i === 0" :aria-label="$t('projectTools.forms.moveUp')" @click="move(i, -1)" />
+                    <UButton icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" square :disabled="i === form.fields.length - 1" :aria-label="$t('projectTools.forms.moveDown')" @click="move(i, 1)" />
+                    <UButton icon="i-lucide-trash-2" size="xs" color="neutral" variant="ghost" square :disabled="field.type === 'email' && form.kind === 'signup'" :aria-label="$t('projectTools.forms.removeField')" @click="form.fields.splice(i, 1)" />
+                  </template>
+                </div>
+                <div v-if="lang" class="mt-3 grid gap-3 sm:grid-cols-2">
+                  <UFormField :label="$t('projectTools.forms.label')">
+                    <UInput :model-value="fieldWord(field.id, 'label')" :placeholder="field.label || LEAD_FIELD_LABELS[field.type]" :maxlength="LEAD_FORM_LIMITS.label" class="w-full" @update:model-value="setFieldWord(field.id, 'label', $event)" />
+                  </UFormField>
+                  <UFormField v-if="hasPlaceholder(field)" :label="$t('projectTools.forms.placeholder')">
+                    <UInput :model-value="fieldWord(field.id, 'placeholder')" :placeholder="field.placeholder" :disabled="!field.placeholder" :maxlength="LEAD_FORM_LIMITS.placeholder" class="w-full" @update:model-value="setFieldWord(field.id, 'placeholder', $event)" />
+                  </UFormField>
+                  <UFormField v-if="hasOptions(field)" :label="$t('projectTools.forms.options')" :hint="$t('projectTools.forms.optionsTranslateHint')" class="sm:col-span-2">
+                    <div class="grid gap-2 sm:grid-cols-2">
+                      <UInput v-for="(option, n) in field.options" :key="n" :model-value="optionWord(field.id, n)" :placeholder="option" :maxlength="LEAD_FORM_LIMITS.option" size="sm" class="w-full" @update:model-value="setOptionWord(field, n, $event)" />
+                    </div>
+                  </UFormField>
+                </div>
+                <div v-else class="mt-3 grid gap-3 sm:grid-cols-2">
+                  <UFormField :label="$t('projectTools.forms.label')">
+                    <UInput v-model="field.label" :maxlength="LEAD_FORM_LIMITS.label" :placeholder="LEAD_FIELD_LABELS[field.type]" class="w-full" @update:model-value="followKey(field)" />
+                  </UFormField>
+                  <UFormField v-if="hasPlaceholder(field)" :label="$t('projectTools.forms.placeholder')">
+                    <UInput v-model="field.placeholder" :maxlength="LEAD_FORM_LIMITS.placeholder" class="w-full" />
+                  </UFormField>
+                  <UFormField v-if="field.type !== 'email' && field.type !== 'name'" :label="$t('projectTools.forms.fieldKey')" :help="field.type === 'file' ? $t('projectTools.forms.fileKeyHint') : form.kind === 'survey' ? $t('projectTools.forms.fieldKeyHintSurvey') : $t('projectTools.forms.fieldKeyHint')" :error="ATTRIBUTE_KEY_RE.test(field.key) ? undefined : $t('projectTools.forms.fieldKeyInvalid')">
+                    <UInput v-model="field.key" class="w-full font-mono" @update:model-value="keyEdited.add(field.id)" />
+                  </UFormField>
+                  <UFormField v-if="hasOptions(field)" :label="$t('projectTools.forms.options')" :hint="$t('projectTools.forms.optionsHint')" class="sm:col-span-2">
+                    <UInputTags v-model="field.options" :max="LEAD_FORM_LIMITS.options" :placeholder="$t('projectTools.forms.addOption')" class="w-full" />
+                  </UFormField>
+                  <UFormField v-if="field.type === 'multiselect'" :label="$t('projectTools.forms.maxChoices')" :help="field.maxChoices ? $t('projectTools.forms.maxChoicesHint', { count: field.maxChoices }) : $t('projectTools.forms.maxChoicesNone')">
+                    <UInputNumber v-model="field.maxChoices" :min="0" :max="Math.min(LEAD_FORM_LIMITS.options, field.options.length + (field.other ? 1 : 0))" class="w-full" />
+                  </UFormField>
+                  <template v-if="field.type === 'file'">
+                    <UFormField :label="$t('projectTools.forms.accept')" :help="$t('projectTools.forms.acceptHint', { types: LEAD_FILE_EXTENSIONS[field.accept || 'any'].join(', ') })">
+                      <USelect :model-value="field.accept || 'any'" :items="acceptItems" value-key="value" class="w-full" @update:model-value="field.accept = $event" />
+                    </UFormField>
+                    <UFormField :label="$t('projectTools.forms.maxMB')" :hint="`1–${LEAD_FORM_LIMITS.fileMB} MB`">
+                      <UInputNumber v-model="field.maxMB" :min="1" :max="LEAD_FORM_LIMITS.fileMB" class="w-full" />
+                    </UFormField>
+                  </template>
+                </div>
+                <div v-if="!lang && (field.type !== 'email' || form.kind === 'survey')" class="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+                  <USwitch v-model="field.required" :disabled="field.hidden" :label="field.type === 'checkbox' ? $t('projectTools.forms.mustTick') : $t('projectTools.forms.required')" size="sm" />
+                  <USwitch v-if="field.type !== 'file'" :model-value="field.hidden" :label="$t('projectTools.forms.hidden')" :description="$t('projectTools.forms.hiddenHint')" size="sm" @update:model-value="setHidden(field, $event)" />
+                  <USwitch v-if="hasOptions(field)" v-model="field.other" :label="$t('projectTools.forms.other')" :description="$t('projectTools.forms.otherHint')" size="sm" />
+                </div>
               </div>
-              <div v-if="lang" class="mt-3 grid gap-3 sm:grid-cols-2">
-                <UFormField :label="$t('projectTools.forms.label')">
-                  <UInput :model-value="fieldWord(field.id, 'label')" :placeholder="field.label || LEAD_FIELD_LABELS[field.type]" :maxlength="LEAD_FORM_LIMITS.label" class="w-full" @update:model-value="setFieldWord(field.id, 'label', $event)" />
+              <UDropdownMenu v-if="!lang" :items="addItems">
+                <UButton icon="i-lucide-plus" :label="$t('projectTools.forms.addField')" color="neutral" variant="soft" size="sm" :disabled="form.fields.length >= LEAD_FORM_LIMITS.fields" />
+              </UDropdownMenu>
+            </section>
+
+            <section v-if="lang" class="space-y-3 rounded-xl border border-default p-4">
+              <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.words') }}</h3>
+              <UFormField v-for="key in shownContentKeys" :key="key" :label="$t(`projectTools.forms.content.${key}`)">
+                <UTextarea v-if="key === 'description'" :model-value="contentWord(key)" :placeholder="form.content[key]" :maxlength="CONTENT_LIMIT[key]" autoresize :rows="2" :maxrows="6" class="w-full" @update:model-value="setContentWord(key, $event)" />
+                <UInput v-else :model-value="contentWord(key)" :placeholder="form.content[key]" :maxlength="CONTENT_LIMIT[key]" class="w-full" @update:model-value="setContentWord(key, $event)" />
+              </UFormField>
+            </section>
+            <section v-else class="space-y-3 rounded-xl border border-default p-4">
+              <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.words') }}</h3>
+              <UFormField :label="$t('projectTools.forms.content.title')">
+                <UInput v-model="form.content.title" :maxlength="LEAD_FORM_LIMITS.title" class="w-full font-medium" />
+              </UFormField>
+              <UFormField :label="$t('projectTools.forms.content.description')">
+                <UTextarea v-model="form.content.description" :maxlength="LEAD_FORM_LIMITS.description" autoresize :rows="2" :maxrows="6" class="w-full" />
+              </UFormField>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <UFormField :label="$t('projectTools.forms.content.buttonLabel')">
+                  <UInput v-model="form.content.buttonLabel" :maxlength="LEAD_FORM_LIMITS.button" class="w-full" />
                 </UFormField>
-                <UFormField v-if="hasPlaceholder(field)" :label="$t('projectTools.forms.placeholder')">
-                  <UInput :model-value="fieldWord(field.id, 'placeholder')" :placeholder="field.placeholder" :disabled="!field.placeholder" :maxlength="LEAD_FORM_LIMITS.placeholder" class="w-full" @update:model-value="setFieldWord(field.id, 'placeholder', $event)" />
+                <UFormField :label="$t('projectTools.forms.content.successTitle')">
+                  <UInput v-model="form.content.successTitle" :maxlength="LEAD_FORM_LIMITS.title" class="w-full" />
                 </UFormField>
-                <UFormField v-if="hasOptions(field)" :label="$t('projectTools.forms.options')" :hint="$t('projectTools.forms.optionsTranslateHint')" class="sm:col-span-2">
-                  <div class="grid gap-2 sm:grid-cols-2">
-                    <UInput v-for="(option, n) in field.options" :key="n" :model-value="optionWord(field.id, n)" :placeholder="option" :maxlength="LEAD_FORM_LIMITS.option" size="sm" class="w-full" @update:model-value="setOptionWord(field, n, $event)" />
+              </div>
+              <UFormField :label="$t('projectTools.forms.content.successMessage')">
+                <UInput v-model="form.content.successMessage" :maxlength="LEAD_FORM_LIMITS.message" class="w-full" />
+              </UFormField>
+              <UFormField v-if="form.kind === 'signup' && form.settings.doubleOptIn" :label="$t('projectTools.forms.content.confirmMessage')" :hint="$t('projectTools.forms.content.confirmMessageHint')">
+                <UInput v-model="form.content.confirmMessage" :maxlength="LEAD_FORM_LIMITS.message" class="w-full" />
+              </UFormField>
+              <UFormField :label="$t('projectTools.forms.content.footnote')" :hint="$t('projectTools.shared.optional')">
+                <UInput v-model="form.content.footnote" :maxlength="LEAD_FORM_LIMITS.message" :placeholder="$t('projectTools.forms.content.footnotePlaceholder')" class="w-full" />
+              </UFormField>
+            </section>
+
+            <section class="rounded-xl border border-default p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.look') }}</h3>
+                <StyleProjectActions :project-id="id" :from="styleOffer" />
+              </div>
+              <p class="mt-1 text-[13px] text-muted">{{ $t('projectTools.forms.followsProjectStyle') }}</p>
+              <div class="mt-3 grid gap-4 sm:grid-cols-3">
+                <UFormField v-for="colour in colourFields" :key="colour.key" :label="colour.label" :hint="form.style[colour.key] ? undefined : colour.empty">
+                  <div class="flex items-center gap-2">
+                    <input type="color" :value="form.style[colour.key] || colour.fallback" class="h-8 w-10 shrink-0 cursor-pointer rounded border border-default bg-transparent" :aria-label="colour.label" @input="form.style[colour.key] = ($event.target as HTMLInputElement).value">
+                    <UInput v-model="form.style[colour.key]" :placeholder="colour.fallback" class="w-full font-mono" />
+                    <UButton v-if="form.style[colour.key]" icon="i-lucide-x" size="xs" color="neutral" variant="ghost" square :aria-label="$t('projectTools.forms.reset')" @click="form.style[colour.key] = ''" />
                   </div>
                 </UFormField>
               </div>
-              <div v-else class="mt-3 grid gap-3 sm:grid-cols-2">
-                <UFormField :label="$t('projectTools.forms.label')">
-                  <UInput v-model="field.label" :maxlength="LEAD_FORM_LIMITS.label" :placeholder="LEAD_FIELD_LABELS[field.type]" class="w-full" @update:model-value="followKey(field)" />
+              <div class="mt-4 grid gap-4 sm:grid-cols-3">
+                <UFormField :label="$t('projectTools.forms.layout')">
+                  <USelect v-model="form.style.layout" :items="layoutItems" value-key="value" class="w-full" />
                 </UFormField>
-                <UFormField v-if="hasPlaceholder(field)" :label="$t('projectTools.forms.placeholder')">
-                  <UInput v-model="field.placeholder" :maxlength="LEAD_FORM_LIMITS.placeholder" class="w-full" />
+                <UFormField :label="$t('projectTools.forms.radius')" :hint="`${form.style.radius}px`">
+                  <input v-model.number="form.style.radius" type="range" min="0" :max="LEAD_FORM_LIMITS.radius" step="1" class="mt-2 w-full accent-primary-600">
                 </UFormField>
-                <UFormField v-if="field.type !== 'email' && field.type !== 'name'" :label="$t('projectTools.forms.fieldKey')" :help="field.type === 'file' ? $t('projectTools.forms.fileKeyHint') : form.kind === 'survey' ? $t('projectTools.forms.fieldKeyHintSurvey') : $t('projectTools.forms.fieldKeyHint')" :error="ATTRIBUTE_KEY_RE.test(field.key) ? undefined : $t('projectTools.forms.fieldKeyInvalid')">
-                  <UInput v-model="field.key" class="w-full font-mono" @update:model-value="keyEdited.add(field.id)" />
+                <UFormField :label="$t('projectTools.forms.font')">
+                  <USelect v-model="form.style.font" :items="fontItems" value-key="value" class="w-full" />
                 </UFormField>
-                <UFormField v-if="hasOptions(field)" :label="$t('projectTools.forms.options')" :hint="$t('projectTools.forms.optionsHint')" class="sm:col-span-2">
-                  <UInputTags v-model="field.options" :max="LEAD_FORM_LIMITS.options" :placeholder="$t('projectTools.forms.addOption')" class="w-full" />
-                </UFormField>
-                <template v-if="field.type === 'file'">
-                  <UFormField :label="$t('projectTools.forms.accept')" :help="$t('projectTools.forms.acceptHint', { types: LEAD_FILE_EXTENSIONS[field.accept || 'any'].join(', ') })">
-                    <USelect :model-value="field.accept || 'any'" :items="acceptItems" value-key="value" class="w-full" @update:model-value="field.accept = $event" />
-                  </UFormField>
-                  <UFormField :label="$t('projectTools.forms.maxMB')" :hint="`1–${LEAD_FORM_LIMITS.fileMB} MB`">
-                    <UInputNumber v-model="field.maxMB" :min="1" :max="LEAD_FORM_LIMITS.fileMB" class="w-full" />
-                  </UFormField>
-                </template>
               </div>
-              <div v-if="!lang && (field.type !== 'email' || form.kind === 'survey')" class="mt-3 flex flex-wrap gap-x-6 gap-y-2">
-                <USwitch v-model="field.required" :disabled="field.hidden" :label="field.type === 'checkbox' ? $t('projectTools.forms.mustTick') : $t('projectTools.forms.required')" size="sm" />
-                <USwitch v-if="field.type !== 'file'" :model-value="field.hidden" :label="$t('projectTools.forms.hidden')" :description="$t('projectTools.forms.hiddenHint')" size="sm" @update:model-value="setHidden(field, $event)" />
+            </section>
+
+            <section v-if="form.kind === 'signup'" class="space-y-4 rounded-xl border border-default p-4">
+              <div>
+                <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.after') }}</h3>
+                <p class="mt-1 text-xs text-muted">{{ $t('projectTools.forms.afterHint') }}</p>
               </div>
-            </div>
-            <UDropdownMenu v-if="!lang" :items="addItems">
-              <UButton icon="i-lucide-plus" :label="$t('projectTools.forms.addField')" color="neutral" variant="soft" size="sm" :disabled="form.fields.length >= LEAD_FORM_LIMITS.fields" />
-            </UDropdownMenu>
-          </section>
+              <USwitch v-model="form.settings.doubleOptIn" :label="$t('projectTools.forms.doubleOptIn')" :description="$t('projectTools.forms.doubleOptInHint')" />
+              <div class="grid gap-4 sm:grid-cols-2">
+                <UFormField v-if="form.settings.doubleOptIn" :label="$t('projectTools.forms.confirmTemplate')" :help="$t('projectTools.forms.confirmTemplateHint')">
+                  <OptionalSelect v-model="form.settings.confirmTemplate" :items="templateItems" :none-label="$t('projectTools.forms.builtInConfirm')" class="w-full" />
+                </UFormField>
+                <UFormField :label="$t('projectTools.forms.welcomeTemplate')" :help="$t('projectTools.forms.welcomeTemplateHint')">
+                  <OptionalSelect v-model="form.settings.welcomeTemplate" :items="templateItems" :none-label="$t('projectTools.forms.noWelcome')" class="w-full" />
+                </UFormField>
+                <UFormField :label="$t('projectTools.forms.sequence')" :help="$t('projectTools.forms.sequenceHint')">
+                  <OptionalSelect v-model="form.settings.sequence" :items="sequenceItems" :none-label="$t('projectTools.forms.noSequence')" class="w-full" />
+                </UFormField>
+                <UFormField :label="$t('projectTools.forms.tags')" :help="$t('projectTools.forms.tagsHint')">
+                  <UInputTags v-model="form.settings.tags" :max="LEAD_FORM_LIMITS.tags" :placeholder="$t('projectTools.forms.addTag')" class="w-full" />
+                </UFormField>
+                <UFormField :label="$t('projectTools.forms.redirectUrl')" :help="$t('projectTools.forms.redirectUrlHint')" class="sm:col-span-2">
+                  <UInput v-model="form.settings.redirectUrl" placeholder="https://" class="w-full font-mono" />
+                </UFormField>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <UButton icon="i-lucide-mail-plus" :label="$t('projectTools.forms.newTemplate')" size="xs" color="neutral" variant="ghost" :to="`/projects/${id}/email`" />
+                <UButton icon="i-lucide-workflow" :label="$t('projectTools.forms.manageSequences')" size="xs" color="neutral" variant="ghost" :to="`/projects/${id}/email?view=sequences`" />
+              </div>
+            </section>
 
-          <section v-if="lang" class="space-y-3 rounded-xl border border-default p-4">
-            <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.words') }}</h3>
-            <UFormField v-for="key in shownContentKeys" :key="key" :label="$t(`projectTools.forms.content.${key}`)">
-              <UTextarea v-if="key === 'description'" :model-value="contentWord(key)" :placeholder="form.content[key]" :maxlength="CONTENT_LIMIT[key]" autoresize :rows="2" :maxrows="6" class="w-full" @update:model-value="setContentWord(key, $event)" />
-              <UInput v-else :model-value="contentWord(key)" :placeholder="form.content[key]" :maxlength="CONTENT_LIMIT[key]" class="w-full" @update:model-value="setContentWord(key, $event)" />
-            </UFormField>
-          </section>
-          <section v-else class="space-y-3 rounded-xl border border-default p-4">
-            <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.words') }}</h3>
-            <UFormField :label="$t('projectTools.forms.content.title')">
-              <UInput v-model="form.content.title" :maxlength="LEAD_FORM_LIMITS.title" class="w-full font-medium" />
-            </UFormField>
-            <UFormField :label="$t('projectTools.forms.content.description')">
-              <UTextarea v-model="form.content.description" :maxlength="LEAD_FORM_LIMITS.description" autoresize :rows="2" :maxrows="6" class="w-full" />
-            </UFormField>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <UFormField :label="$t('projectTools.forms.content.buttonLabel')">
-                <UInput v-model="form.content.buttonLabel" :maxlength="LEAD_FORM_LIMITS.button" class="w-full" />
-              </UFormField>
-              <UFormField :label="$t('projectTools.forms.content.successTitle')">
-                <UInput v-model="form.content.successTitle" :maxlength="LEAD_FORM_LIMITS.title" class="w-full" />
-              </UFormField>
-            </div>
-            <UFormField :label="$t('projectTools.forms.content.successMessage')">
-              <UInput v-model="form.content.successMessage" :maxlength="LEAD_FORM_LIMITS.message" class="w-full" />
-            </UFormField>
-            <UFormField v-if="form.kind === 'signup' && form.settings.doubleOptIn" :label="$t('projectTools.forms.content.confirmMessage')" :hint="$t('projectTools.forms.content.confirmMessageHint')">
-              <UInput v-model="form.content.confirmMessage" :maxlength="LEAD_FORM_LIMITS.message" class="w-full" />
-            </UFormField>
-            <UFormField :label="$t('projectTools.forms.content.footnote')" :hint="$t('projectTools.shared.optional')">
-              <UInput v-model="form.content.footnote" :maxlength="LEAD_FORM_LIMITS.message" :placeholder="$t('projectTools.forms.content.footnotePlaceholder')" class="w-full" />
-            </UFormField>
-          </section>
-
-          <section class="rounded-xl border border-default p-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.look') }}</h3>
-              <StyleProjectActions :project-id="id" :from="styleOffer" />
-            </div>
-            <p class="mt-1 text-[13px] text-muted">{{ $t('projectTools.forms.followsProjectStyle') }}</p>
-            <div class="mt-3 grid gap-4 sm:grid-cols-3">
-              <UFormField v-for="colour in colourFields" :key="colour.key" :label="colour.label" :hint="form.style[colour.key] ? undefined : colour.empty">
-                <div class="flex items-center gap-2">
-                  <input type="color" :value="form.style[colour.key] || colour.fallback" class="h-8 w-10 shrink-0 cursor-pointer rounded border border-default bg-transparent" :aria-label="colour.label" @input="form.style[colour.key] = ($event.target as HTMLInputElement).value">
-                  <UInput v-model="form.style[colour.key]" :placeholder="colour.fallback" class="w-full font-mono" />
-                  <UButton v-if="form.style[colour.key]" icon="i-lucide-x" size="xs" color="neutral" variant="ghost" square :aria-label="$t('projectTools.forms.reset')" @click="form.style[colour.key] = ''" />
+            <section class="rounded-xl border border-default p-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="mr-auto text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.install') }}</h3>
+                <div class="inline-flex rounded-lg bg-elevated p-0.5" role="tablist">
+                  <button v-for="tab in installTabs" :key="tab.value" type="button" role="tab" :aria-selected="installTab === tab.value" class="h-7 rounded-md px-2.5 text-xs font-medium transition-colors" :class="installTab === tab.value ? 'bg-default text-highlighted shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-muted hover:text-default'" @click="installTab = tab.value">{{ tab.label }}</button>
                 </div>
-              </UFormField>
-            </div>
-            <div class="mt-4 grid gap-4 sm:grid-cols-3">
-              <UFormField :label="$t('projectTools.forms.layout')">
-                <USelect v-model="form.style.layout" :items="layoutItems" value-key="value" class="w-full" />
-              </UFormField>
-              <UFormField :label="$t('projectTools.forms.radius')" :hint="`${form.style.radius}px`">
-                <input v-model.number="form.style.radius" type="range" min="0" :max="LEAD_FORM_LIMITS.radius" step="1" class="mt-2 w-full accent-primary-600">
-              </UFormField>
-              <UFormField :label="$t('projectTools.forms.font')">
-                <USelect v-model="form.style.font" :items="fontItems" value-key="value" class="w-full" />
-              </UFormField>
-            </div>
-          </section>
-
-          <section v-if="form.kind === 'signup'" class="space-y-4 rounded-xl border border-default p-4">
-            <div>
-              <h3 class="text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.after') }}</h3>
-              <p class="mt-1 text-xs text-muted">{{ $t('projectTools.forms.afterHint') }}</p>
-            </div>
-            <USwitch v-model="form.settings.doubleOptIn" :label="$t('projectTools.forms.doubleOptIn')" :description="$t('projectTools.forms.doubleOptInHint')" />
-            <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField v-if="form.settings.doubleOptIn" :label="$t('projectTools.forms.confirmTemplate')" :help="$t('projectTools.forms.confirmTemplateHint')">
-                <OptionalSelect v-model="form.settings.confirmTemplate" :items="templateItems" :none-label="$t('projectTools.forms.builtInConfirm')" class="w-full" />
-              </UFormField>
-              <UFormField :label="$t('projectTools.forms.welcomeTemplate')" :help="$t('projectTools.forms.welcomeTemplateHint')">
-                <OptionalSelect v-model="form.settings.welcomeTemplate" :items="templateItems" :none-label="$t('projectTools.forms.noWelcome')" class="w-full" />
-              </UFormField>
-              <UFormField :label="$t('projectTools.forms.sequence')" :help="$t('projectTools.forms.sequenceHint')">
-                <OptionalSelect v-model="form.settings.sequence" :items="sequenceItems" :none-label="$t('projectTools.forms.noSequence')" class="w-full" />
-              </UFormField>
-              <UFormField :label="$t('projectTools.forms.tags')" :help="$t('projectTools.forms.tagsHint')">
-                <UInputTags v-model="form.settings.tags" :max="LEAD_FORM_LIMITS.tags" :placeholder="$t('projectTools.forms.addTag')" class="w-full" />
-              </UFormField>
-              <UFormField :label="$t('projectTools.forms.redirectUrl')" :help="$t('projectTools.forms.redirectUrlHint')" class="sm:col-span-2">
-                <UInput v-model="form.settings.redirectUrl" placeholder="https://" class="w-full font-mono" />
-              </UFormField>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <UButton icon="i-lucide-mail-plus" :label="$t('projectTools.forms.newTemplate')" size="xs" color="neutral" variant="ghost" :to="`/projects/${id}/email`" />
-              <UButton icon="i-lucide-workflow" :label="$t('projectTools.forms.manageSequences')" size="xs" color="neutral" variant="ghost" :to="`/projects/${id}/email?view=sequences`" />
-            </div>
-          </section>
-
-          <section class="rounded-xl border border-default p-4">
-            <div class="flex flex-wrap items-center gap-2">
-              <h3 class="mr-auto text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.install') }}</h3>
-              <div class="inline-flex rounded-lg bg-elevated p-0.5" role="tablist">
-                <button v-for="tab in installTabs" :key="tab.value" type="button" role="tab" :aria-selected="installTab === tab.value" class="h-7 rounded-md px-2.5 text-xs font-medium transition-colors" :class="installTab === tab.value ? 'bg-default text-highlighted shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-muted hover:text-default'" @click="installTab = tab.value">{{ tab.label }}</button>
               </div>
-            </div>
-            <p class="mt-2 text-[13px] text-muted">{{ $t(`projectTools.forms.installHints.${installTab}`) }}</p>
-            <p v-if="dirty" class="mt-1 text-xs text-warning">{{ $t('projectTools.forms.saveFirst') }}</p>
-            <CodeBlock :code="snippet" :lang="installTab === 'api' ? 'bash' : installTab === 'swift' ? 'js' : 'html'" class="mt-3" />
-            <div class="mt-2 flex flex-wrap gap-2">
-              <UButton icon="i-lucide-copy" :label="$t('projectTools.forms.copy')" size="xs" color="neutral" variant="soft" @click="copy(snippet)" />
-              <UButton v-if="installTab === 'link'" icon="i-lucide-external-link" :label="$t('projectTools.forms.openPage')" size="xs" color="neutral" variant="ghost" :to="pageUrl" target="_blank" />
-              <UButton icon="i-lucide-book-open" :label="$t('projectTools.forms.readGuide')" size="xs" color="neutral" variant="ghost" :to="installTab === 'swift' ? '/docs/forms#plug-and-play-swift' : '/docs/forms'" target="_blank" />
-            </div>
-          </section>
+              <p class="mt-2 text-[13px] text-muted">{{ $t(`projectTools.forms.installHints.${installTab}`) }}</p>
+              <p v-if="dirty" class="mt-1 text-xs text-warning">{{ $t('projectTools.forms.saveFirst') }}</p>
+              <CodeBlock :code="snippet" :lang="installTab === 'api' ? 'bash' : installTab === 'swift' ? 'js' : 'html'" class="mt-3" />
+              <div class="mt-2 flex flex-wrap gap-2">
+                <UButton icon="i-lucide-copy" :label="$t('projectTools.forms.copy')" size="xs" color="neutral" variant="soft" @click="copy(snippet)" />
+                <UButton v-if="installTab === 'link'" icon="i-lucide-external-link" :label="$t('projectTools.forms.openPage')" size="xs" color="neutral" variant="ghost" :to="pageUrl" target="_blank" />
+                <UButton icon="i-lucide-book-open" :label="$t('projectTools.forms.readGuide')" size="xs" color="neutral" variant="ghost" :to="installTab === 'swift' ? '/docs/forms#plug-and-play-swift' : '/docs/forms'" target="_blank" />
+              </div>
+            </section>
+          </div>
 
-          <LeadFormResponses v-if="saved.kind === 'survey'" :form-id="formId" :form-key="saved.key" :fields="savedFields" />
-          <section v-else class="space-y-3 rounded-xl border border-default p-4">
-            <div class="flex flex-wrap items-center gap-2">
-              <h3 class="mr-auto text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.leads') }}</h3>
-              <span class="text-xs tabular-nums text-muted">{{ $t('projectTools.forms.leadCount', stats.leads) }} · {{ $t('projectTools.forms.confirmedCount', { count: stats.confirmed.toLocaleString() }) }}</span>
+          <aside class="space-y-3 lg:sticky lg:top-6 lg:self-start">
+            <div class="flex items-center gap-1">
+              <h3 class="mr-auto text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.preview') }}</h3>
+              <div class="inline-flex rounded-lg bg-elevated p-0.5">
+                <button v-for="state in (['form', 'success'] as const)" :key="state" type="button" class="h-6 rounded-md px-2 text-xs font-medium" :class="previewState === state ? 'bg-default text-highlighted shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-muted'" @click="previewState = state">{{ $t(`projectTools.forms.previewStates.${state}`) }}</button>
+              </div>
+              <UButton :icon="previewTheme === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun'" size="xs" color="neutral" variant="ghost" square :aria-label="$t('projectTools.forms.toggleTheme')" @click="previewTheme = previewTheme === 'dark' ? 'light' : 'dark'" />
             </div>
-            <p class="text-xs text-muted">{{ $t('projectTools.forms.leadsHint') }}</p>
-            <p v-if="!leads.length" class="text-xs text-dimmed">{{ $t('projectTools.forms.noLeads') }}</p>
-            <ul v-else class="divide-y divide-default rounded-lg border border-default">
-              <li v-for="c in leads" :key="c.id" class="flex items-center gap-2 px-3 py-2 text-[13px]">
-                <span class="min-w-0 flex-1 truncate">{{ c.name || c.email }}<span v-if="c.name" class="text-muted"> · {{ c.email }}</span></span>
-                <UBadge :label="$t(`contacts.subscription.${c.subscription}.label`)" :color="SUBSCRIPTION_STATUS[c.subscription].color" variant="subtle" size="sm" />
-                <span class="w-14 text-right text-xs text-muted">{{ logTime(c.createdAt || '') }}</span>
-              </li>
-            </ul>
-            <LeadFileList v-if="savedFields.some(f => f.type === 'file')" :project-id="id" :form="formId" :fields="savedFields">
-              <template #title><h4 class="text-xs font-semibold text-muted">{{ $t('projectTools.forms.files.title') }}</h4></template>
-            </LeadFileList>
-            <div class="flex flex-wrap gap-2">
-              <UButton v-if="segmentId" icon="i-lucide-users" :label="$t('projectTools.forms.showAll')" size="xs" color="neutral" variant="soft" :to="`/projects/${id}/contacts?segment=${segmentId}`" />
-              <UButton v-if="segmentId" icon="i-lucide-megaphone" :label="$t('projectTools.forms.emailThem')" size="xs" color="neutral" variant="ghost" :to="`/projects/${id}/email?view=campaigns`" />
+            <div class="rounded-2xl p-6 transition-colors" :class="previewTheme === 'dark' ? 'bg-stone-950' : 'bg-stone-100'">
+              <div ref="previewEl" class="w-full" />
             </div>
-          </section>
+            <p class="text-xs text-dimmed">{{ $t('projectTools.forms.previewHint') }}</p>
+          </aside>
         </div>
-
-        <aside class="space-y-3 lg:sticky lg:top-6 lg:self-start">
-          <div class="flex items-center gap-1">
-            <h3 class="mr-auto text-[13px] font-semibold text-highlighted">{{ $t('projectTools.forms.preview') }}</h3>
-            <div class="inline-flex rounded-lg bg-elevated p-0.5">
-              <button v-for="state in (['form', 'success'] as const)" :key="state" type="button" class="h-6 rounded-md px-2 text-xs font-medium" :class="previewState === state ? 'bg-default text-highlighted shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-muted'" @click="previewState = state">{{ $t(`projectTools.forms.previewStates.${state}`) }}</button>
-            </div>
-            <UButton :icon="previewTheme === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun'" size="xs" color="neutral" variant="ghost" square :aria-label="$t('projectTools.forms.toggleTheme')" @click="previewTheme = previewTheme === 'dark' ? 'light' : 'dark'" />
-          </div>
-          <div class="rounded-2xl p-6 transition-colors" :class="previewTheme === 'dark' ? 'bg-stone-950' : 'bg-stone-100'">
-            <div ref="previewEl" class="w-full" />
-          </div>
-          <p class="text-xs text-dimmed">{{ $t('projectTools.forms.previewHint') }}</p>
-        </aside>
       </div>
-    </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * One lead form: its fields, its words and look (with a live preview drawn by
- * the same forms.js sites load), what happens after someone signs up, how to
- * put it on a site or in an app, and the people it brought in. A
- * questionnaire shows its responses instead, added up.
+ * One lead form, in two views. Edit: its fields, its words and look (with a
+ * live preview drawn by the same forms.js sites load), what happens after
+ * someone signs up, and how to put it on a site or in an app. Results
+ * (`?view=results`): what the answers add up to, AI reviews of them, and the
+ * responses or the people it brought in.
  */
-import { ATTRIBUTE_KEY_RE, type Contact } from '#shared/contacts'
+import { ATTRIBUTE_KEY_RE } from '#shared/contacts'
 import { ownLayer, resolveStyle, styleFrom } from '#shared/projectStyle'
 import type { Sequence } from '#shared/marketing'
 import {
-  DEFAULT_LEAD_STYLE, LEAD_FIELD_LABELS, LEAD_FIELD_TYPES, LEAD_FILE_EXTENSIONS, LEAD_FILE_KINDS, LEAD_FORM_FONTS, LEAD_FORM_KEY, LEAD_FORM_KINDS, LEAD_FORM_LIMITS, fieldKeyFrom, hasOptions, leadFormTexts, leadTranslationTexts,
+  DEFAULT_LEAD_STYLE, LEAD_FIELD_LABELS, LEAD_FIELD_TYPES, LEAD_FILE_EXTENSIONS, LEAD_FILE_KINDS, LEAD_FORM_FONTS, LEAD_FORM_KEY, LEAD_FORM_KINDS, LEAD_FORM_LIMITS, fieldKeyFrom, hasOptions, leadFormTexts, leadFormWords, leadTranslationTexts,
   localizeLeadForm, newFieldId, type LeadFieldText, type LeadFieldType, type LeadForm, type LeadFormContent, type LeadFormField, type LeadFormKind, type LeadFormTranslation
 } from '#shared/leadForms'
 import type { EmailTemplate } from '~~/server/utils/emails'
-import LeadFileList from '~/components/contacts/LeadFileList.vue'
-import LeadFormResponses from '~/components/contacts/LeadFormResponses.vue'
-import { SUBSCRIPTION_STATUS } from '~/utils/contactStatus'
-import { logTime } from '~/utils/emailStatus'
+import LeadFormResults from '~/components/contacts/LeadFormResults.vue'
+import { LEAD_FIELD_ICONS } from '~/utils/leadFieldIcons'
 
 definePageMeta({ middleware: 'agent' })
 
 type Editable = Pick<LeadForm, 'name' | 'key' | 'kind' | 'active' | 'fields' | 'content' | 'style' | 'settings' | 'locale' | 'translations'>
-
-const FIELD_ICONS: Record<LeadFieldType, string> = {
-  email: 'i-lucide-at-sign', name: 'i-lucide-user', text: 'i-lucide-type', textarea: 'i-lucide-align-left', number: 'i-lucide-hash',
-  url: 'i-lucide-link', phone: 'i-lucide-phone', select: 'i-lucide-list', multiselect: 'i-lucide-list-checks', checkbox: 'i-lucide-square-check', file: 'i-lucide-paperclip'
-}
 
 const { api, projects, loadProjects } = useAgent()
 const { t } = useI18n()
 const toast = useToast()
 const appUrl = useAppUrl()
 const route = useRoute()
+const router = useRouter()
 const id = String(route.params.id)
 const formId = String(route.params.formId)
 const project = computed(() => projects.value.find(p => p.id === id) || null)
@@ -295,7 +283,6 @@ const error = ref('')
 const busy = ref('')
 const templates = ref<EmailTemplate[]>([])
 const sequences = ref<Sequence[]>([])
-const leads = ref<Contact[]>([])
 // Fields whose key the operator typed: those no longer follow the label.
 const keyEdited = reactive(new Set<string>())
 
@@ -321,10 +308,6 @@ async function load() {
   } finally {
     loading.value = false
   }
-}
-
-function loadLeads() {
-  api<{ contacts: Contact[] }>('/contacts', { query: { project: id, leadForm: formId, limit: 10 } }).then((r) => { leads.value = r.contacts }).catch(() => {})
 }
 
 async function save(quiet = false) {
@@ -356,9 +339,19 @@ async function remove() {
   }
 }
 
-const stats = computed(() => saved.value?.stats || { leads: 0, confirmed: 0, responses: 0 })
-const segmentId = computed(() => saved.value?.segment || '')
-const savedFields = computed(() => saved.value?.fields || [])
+// ---- views: edit the form, or read what came in (`?view=results`, so it can be linked to) ----
+const view = computed({
+  get: () => (route.query.view === 'results' ? 'results' : 'edit'),
+  set: (next: string) => { router.replace({ query: { ...route.query, view: next === 'results' ? 'results' : undefined } }) }
+})
+const views = computed(() => {
+  const s = saved.value?.stats
+  const count = !s ? 0 : saved.value?.kind === 'survey' ? s.responses : s.leads
+  return [
+    { label: t('projectTools.forms.views.edit'), value: 'edit', icon: 'i-lucide-pencil' },
+    { label: t('projectTools.forms.views.results'), value: 'results', icon: 'i-lucide-chart-column', badge: count ? { label: count.toLocaleString(), color: 'neutral' as const, variant: 'soft' as const } : undefined }
+  ]
+})
 const pageUrl = computed(() => `${appUrl.value}${saved.value?.pagePath || ''}`)
 const menu = computed(() => [[
   { label: t('projectTools.forms.openPage'), icon: 'i-lucide-external-link', onSelect: () => window.open(pageUrl.value, '_blank') },
@@ -391,7 +384,7 @@ function addField(type: LeadFieldType) {
   const label = LEAD_FIELD_LABELS[type]
   const field: LeadFormField = {
     id: newFieldId(), key: type === 'name' || type === 'email' ? type : uniqueKey(fieldKeyFrom(label)), type, label, placeholder: '', required: false,
-    options: hasOptions({ type }) ? [t('projectTools.forms.optionA'), t('projectTools.forms.optionB')] : [], accept: type === 'file' ? 'any' : '', maxMB: type === 'file' ? 10 : 0, hidden: false
+    options: hasOptions({ type }) ? [t('projectTools.forms.optionA'), t('projectTools.forms.optionB')] : [], accept: type === 'file' ? 'any' : '', maxMB: type === 'file' ? 10 : 0, hidden: false, other: false, maxChoices: 0
   }
   // An email goes first, where a signup form has it.
   if (type === 'email') form.value.fields.unshift(field)
@@ -424,7 +417,7 @@ const addable = (type: LeadFieldType) => form.value.kind === 'survey'
   ? type !== 'name' && type !== 'file' && (type !== 'email' || !form.value.fields.some(f => f.type === 'email'))
   : type !== 'email' && (type !== 'name' || !form.value.fields.some(f => f.type === 'name'))
 const addItems = computed(() => [LEAD_FIELD_TYPES.filter(addable).map(type => ({
-  label: t(`projectTools.forms.types.${type}`), icon: FIELD_ICONS[type], disabled: type === 'file' && fileCount.value >= LEAD_FORM_LIMITS.files, onSelect: () => addField(type)
+  label: t(`projectTools.forms.types.${type}`), icon: LEAD_FIELD_ICONS[type], disabled: type === 'file' && fileCount.value >= LEAD_FORM_LIMITS.files, onSelect: () => addField(type)
 }))])
 const acceptItems = computed(() => LEAD_FILE_KINDS.map(value => ({ value, label: t(`projectTools.forms.accepts.${value}`) })))
 const hasPlaceholder = (f: LeadFormField) => f.type !== 'checkbox' && !hasOptions(f) && f.type !== 'file'
@@ -525,12 +518,13 @@ const snippet = computed(() => {
       const req = f.required ? ' required' : ''
       const ph = f.placeholder || f.label
       if (f.hidden) return `  <input type="hidden" name="${f.key}" value="">`
-      // One box per option under the same name: each ticked one is sent.
-      if (f.type === 'multiselect') return `  <fieldset>\n    <legend>${escape(f.label)}</legend>\n${f.options.map(o => `    <label><input type="checkbox" name="${f.key}" value="${escape(o)}"> ${escape(o)}</label>`).join('\n')}\n  </fieldset>`
+      // One box per option under the same name: each ticked one is sent, and so is what someone types under "Other".
+      const other = f.other ? `\n    <input type="text" name="${f.key}" placeholder="${escape(leadFormWords(form.value.locale).otherPlaceholder)}">` : ''
+      if (f.type === 'multiselect') return `  <fieldset>\n    <legend>${escape(f.label)}</legend>\n${f.options.map(o => `    <label><input type="checkbox" name="${f.key}" value="${escape(o)}"> ${escape(o)}</label>`).join('\n')}${other}\n  </fieldset>`
       if (f.type === 'file') return `  <input type="file" name="${f.key}" accept="${LEAD_FILE_EXTENSIONS[f.accept || 'any'].map(ext => `.${ext}`).join(',')}"${req}>`
       if (f.type === 'checkbox') return `  <label><input type="checkbox" name="${f.key}"${req}> ${escape(f.label)}</label>`
       if (f.type === 'textarea') return `  <textarea name="${f.key}" placeholder="${escape(ph)}"${req}></textarea>`
-      if (f.type === 'select') return `  <select name="${f.key}"${req}>\n    <option value="">${escape(f.label)}</option>\n${f.options.map(o => `    <option>${escape(o)}</option>`).join('\n')}\n  </select>`
+      if (f.type === 'select') return `  <select name="${f.key}"${f.other ? '' : req}>\n    <option value="">${escape(f.label)}</option>\n${f.options.map(o => `    <option>${escape(o)}</option>`).join('\n')}\n  </select>${other.replace('\n    ', '\n  ')}`
       return `  <input type="${INPUT_TYPES[f.type] || 'text'}" name="${f.key}" placeholder="${escape(ph)}"${req}>`
     })
     const multipart = form.value.fields.some(f => f.type === 'file') ? ' enctype="multipart/form-data"' : ''
@@ -596,7 +590,6 @@ watch([form, lang, previewState, previewTheme, previewEl, projectAccent, preview
 onMounted(async () => {
   if (!project.value) loadProjects().catch(() => {})
   await load()
-  loadLeads()
   api<{ templates: EmailTemplate[] }>('/admin/emails', { query: { project: id } }).then((r) => { templates.value = r.templates }).catch(() => {})
   api<{ sequences: Sequence[] }>('/sequences', { query: { project: id } }).then((r) => { sequences.value = r.sequences }).catch(() => {})
 })

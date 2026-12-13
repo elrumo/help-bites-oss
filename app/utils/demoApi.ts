@@ -7,7 +7,7 @@ import { DEFAULT_HUB_CONFIG } from '#shared/hub'
 import { DEFAULT_WIDGET_CONFIG } from '#shared/widget'
 import { projectLook } from '#shared/projectLook'
 import { DEFAULT_PROJECT_STYLE, resolveStyle, styleLayers, validateProjectStyle } from '#shared/projectStyle'
-import { presetForm, surveyForm, tallyLeadResponses, type LeadFormResponse } from '#shared/leadForms'
+import { leadResultsOverview, presetForm, surveyForm, tallyLeadResponses, type LeadFormResponse } from '#shared/leadForms'
 import { DEFAULT_PRICING_CHECKOUT, DEFAULT_PRICING_EXPERIMENT, DEFAULT_PRICING_OPTIONS, DEFAULT_PRICING_STYLE, addFunnel, buildPublicPricing, emptyFunnel, pricingTexts, starterPricing, type PricingFunnel, type PricingSnapshot } from '#shared/pricing'
 import { ALL_LEADS_SEGMENT, leadFormSegmentFilter } from '#shared/segments'
 import { DEFAULT_CHANGELOG_CONFIG, validateChangelogConfig, type ChangelogEntry, type ChangelogRelease } from '#shared/changelog'
@@ -1094,8 +1094,13 @@ const routes: [string, RegExp, (req: Req) => unknown][] = [
     return { responses: demoResponses.slice(from, from + (Number(query.limit) || 50)), total: demoResponses.length }
   }],
   ['GET', /^\/admin\/lead-forms\/([^/]+)\/results$/, ({ params }) => {
-    find([demoSurvey], params[0], 'Form')
-    return tallyLeadResponses(demoSurvey.fields, demoResponses.map(r => r.answers))
+    const form = find(demoLeadForms(), params[0], 'Form')
+    const rows = form.id === demoSurvey.id ? demoResponses : []
+    return { ...tallyLeadResponses(form.fields, rows.map(r => r.answers)), overview: leadResultsOverview(form.fields, rows) }
+  }],
+  ['GET', /^\/admin\/lead-forms\/([^/]+)\/reviews$/, ({ params }) => {
+    const form = find(demoLeadForms(), params[0], 'Form')
+    return { reviews: form.id === demoSurvey.id ? [{ id: 'lfr_demo', formId: form.id, locale: 'en', count: demoResponses.length, createdAt: ago(60 * 24), text: 'Three answers so far, too few to call a trend.\n\n**What stands out**\n- **Speed** and **Design** are picked most, by 2 of 3 people each.\n\n**Themes in written answers**\n- Two people say what is missing: offline mode and an Android app.\n\n**Worth acting on**\n- Ask the next people which of the two they would use first.' }] : [] }
   }],
 
   ['GET', /^\/admin\/pricing-tables$/, ({ query }) => ({ tables: query.project === 'acme' ? [demoPricingTable()] : [], stripe: { connected: false, error: '' } })],

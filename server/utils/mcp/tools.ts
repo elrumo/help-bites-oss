@@ -1688,9 +1688,27 @@ export const MCP_TOOLS: readonly McpTool[] = [
     }
   },
   {
-    name: 'get_lead_form_results', title: 'Add up a questionnaire\'s responses', readOnly: true, method: 'GET', path: '/v1/admin/lead-forms/{id}/results',
-    description: 'Every response of a questionnaire added up field by field: `answered` per field, `counts` per option for a select or multiselect (0 included) and true/false for a checkbox, and for a number its `stats` (min, median, mean, max) and its 50 most common `values`. Answers `{ total, fields }`.',
+    name: 'get_lead_form_results', title: 'Add up a form\'s answers', readOnly: true, method: 'GET', path: '/v1/admin/lead-forms/{id}/results',
+    description: 'Every answer of a form added up field by field (a questionnaire\'s responses, or a sign-up form\'s leads): `answered` per field, `counts` per option for a select or multiselect (0 included) and true/false for a checkbox, for a number its `stats` (min, median, mean, max) and its 50 most common `values`, and for a text, textarea or url its 5 newest `samples`. `overview` has when answers came in (`first`, `last`, `last7`, `prev7`, `last30`, `daily` for 30 days), `locales`, and `completion` (0 to 100: how much of the form the average answer fills in). Answers `{ total, fields, overview }`.',
     params: { id: id('lead form') }
+  },
+  {
+    name: 'list_lead_form_reviews', title: 'List a form\'s AI reviews', readOnly: true, method: 'GET', path: '/v1/admin/lead-forms/{id}/reviews',
+    description: 'The saved AI reviews of a form\'s answers, newest first (up to 50): each its Markdown `text`, the `count` of answers it covered, its `locale` and `createdAt`. Reads saved text only; review_lead_form runs a new one.',
+    params: { id: id('lead form') }
+  },
+  {
+    name: 'review_lead_form', title: 'Review a form\'s answers with AI', method: 'POST', path: '/v1/admin/lead-forms/{id}/reviews',
+    description: 'Has the AI read the form\'s answers (the totals of every answer and the newest 300 one by one, without emails, names or phone numbers) and write what stands out, the themes in written answers, what is worth acting on and what to change in the form. Saved, dated, with the earlier reviews (list_lead_form_reviews). Uses the workspace\'s AI provider or AI credits; fails when AI is not set up or the form has no answers. Answers `{ review }`.',
+    params: {
+      id: id('lead form'),
+      locale: { type: 'string', description: 'The language to write the review in, a tag such as en or es. Default en.' }
+    }
+  },
+  {
+    name: 'delete_lead_form_review', title: 'Delete a form\'s AI review', destructive: true, method: 'DELETE', path: '/v1/admin/lead-forms/{id}/reviews/{reviewId}',
+    description: 'Removes one saved AI review of a form\'s answers for good; the answers stay. Confirm with the user first.',
+    params: { id: id('lead form'), reviewId: id('review') }
   },
   {
     name: 'delete_lead_form_response', title: 'Delete a questionnaire response', destructive: true, method: 'DELETE', path: '/v1/admin/lead-forms/{id}/responses/{responseId}',

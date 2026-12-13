@@ -355,7 +355,7 @@ export function toPublicLeadForm(project: ParseObject, row: ParseObject, wanted:
   const form = serializeLeadForm(project, row)
   const look = formProjectLook(project)
   const finished = formStyleOf(project, form.style)
-  const { locale, locales, content, fields } = localizedLeadForm(form, wanted)
+  const { locale, locales, content, fields, words } = localizedLeadForm(form, wanted)
   return {
     key: form.key,
     name: form.name,
@@ -367,7 +367,8 @@ export function toPublicLeadForm(project: ParseObject, row: ParseObject, wanted:
     style: { ...form.style, accent: form.style.accent || finished.light.accent },
     look: finished,
     doubleOptIn: form.kind === 'signup' && form.settings.doubleOptIn,
-    project: { name: look.name, logoUrl: look.logoUrl }
+    project: { name: look.name, logoUrl: look.logoUrl },
+    words: { other: words.other, otherPlaceholder: words.otherPlaceholder, pickUpTo: words.pickUpTo }
   }
 }
 
@@ -646,16 +647,21 @@ function fieldHtml(f: PublicLeadField, given: unknown, words: LeadFormWords): st
   if (f.hidden) return values.map(v => `<input type="hidden" name="${name}" value="${escapeHtml(v)}">`).join('')
   const required = f.required ? ' required' : ''
   const placeholder = f.placeholder ? ` placeholder="${escapeHtml(f.placeholder)}"` : ''
+  // "Other" is one more box under the same name: the server keeps what is typed in it in place of an option.
+  const own = f.other ? values.find(v => v.trim() && !f.options.includes(v)) || '' : ''
+  const other = f.other ? `<label class="field"><span>${escapeHtml(words.other)}</span><input type="text" name="${name}" value="${escapeHtml(own)}" placeholder="${escapeHtml(words.otherPlaceholder)}" maxlength="${LEAD_FORM_LIMITS.text}"></label>` : ''
   if (f.type === 'multiselect') {
-    // A box per option, all under one name: the browser sends each ticked one. "At least one" is checked on the server.
+    // A box per option, all under one name: the browser sends each ticked one. "At least one" and the most allowed are checked on the server.
     const picked = new Set(values.flatMap(v => [v, ...v.split(',').map(o => o.trim())]))
     const boxes = f.options.map((o, i) => `<label><input type="checkbox" name="${name}" value="${escapeHtml(o)}"${picked.has(o) ? ' checked' : ''}><span>${escapeHtml(f.optionLabels[i] || o)}</span></label>`).join('')
-    return `<fieldset class="choices"><legend>${label}${f.required ? '' : ` <small>${escapeHtml(words.optional)}</small>`}</legend>${boxes}</fieldset>`
+    const limit = f.maxChoices ? ` <small>· ${escapeHtml(fillWords(words.pickUpTo, { max: f.maxChoices }))}</small>` : ''
+    return `<fieldset class="choices"><legend>${label}${f.required ? '' : ` <small>${escapeHtml(words.optional)}</small>`}${limit}</legend>${boxes}${other}</fieldset>`
   }
   if (f.type === 'checkbox') return `<label class="check"><input type="checkbox" name="${name}" value="on"${required}${value ? ' checked' : ''}><span>${label}</span></label>`
   let input: string
   if (f.type === 'textarea') input = `<textarea name="${name}" rows="4"${placeholder}${required} maxlength="${LEAD_FORM_LIMITS.textarea}">${escapeHtml(value)}</textarea>`
-  else if (f.type === 'select') input = `<select name="${name}"${required}><option value="">—</option>${f.options.map((o, i) => `<option value="${escapeHtml(o)}"${o === value ? ' selected' : ''}>${escapeHtml(f.optionLabels[i] || o)}</option>`).join('')}</select>`
+  // With "Other" the select may stay empty when the box below is filled in.
+  else if (f.type === 'select') input = `<select name="${name}"${f.other ? '' : required}><option value="">—</option>${f.options.map((o, i) => `<option value="${escapeHtml(o)}"${o === value ? ' selected' : ''}>${escapeHtml(f.optionLabels[i] || o)}</option>`).join('')}</select>`
   else if (f.type === 'file') {
     const accept = LEAD_FILE_EXTENSIONS[f.accept || 'any'].map(ext => `.${ext}`).join(',')
     input = `<input type="file" name="${name}" accept="${accept}"${required}><small class="hint">${escapeHtml(fillWords(words.fileHint, { mb: f.maxMB }))}</small>`
@@ -664,7 +670,7 @@ function fieldHtml(f: PublicLeadField, given: unknown, words: LeadFormWords): st
     const auto = { email: ' autocomplete="email"', name: ' autocomplete="name"', phone: ' autocomplete="tel"', url: ' autocomplete="url"' }[f.type as string] || ''
     input = `<input type="${type}" name="${name}" value="${escapeHtml(value)}"${placeholder}${auto}${required}${f.type === 'number' ? ' step="any"' : ''}>`
   }
-  return `<label class="field"><span>${label}${f.required ? '' : ` <small>${escapeHtml(words.optional)}</small>`}</span>${input}</label>`
+  return `<label class="field"><span>${label}${f.required ? '' : ` <small>${escapeHtml(words.optional)}</small>`}</span>${input}</label>${f.type === 'select' ? other : ''}`
 }
 
 /**

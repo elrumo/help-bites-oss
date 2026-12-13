@@ -72,6 +72,9 @@
     mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace'
   }
   var INPUT = { email: 'email', name: 'text', text: 'text', number: 'number', url: 'url', phone: 'tel' }
+  // "Other" in a choice: options are trimmed, so none starts with a space. The box typed into is the field's key plus OWN (keys have no dash).
+  var OTHER = ' other'
+  var OWN = '-other'
   var AUTO = { email: 'email', name: 'name', phone: 'tel', url: 'url' }
   // What a file field takes (shared/leadForms.ts LEAD_FILE_EXTENSIONS); the server checks the bytes.
   var IMAGES = '.png,.jpg,.jpeg,.gif,.webp'
@@ -79,16 +82,16 @@
   var ACCEPT = { images: IMAGES, documents: DOCUMENTS, any: IMAGES + ',' + DOCUMENTS + ',.zip' }
   // The few words the embed says itself, by language (shared/leadForms.ts LEAD_FORM_WORDS); the form's own come from the server.
   var WORDS = {
-    en: { optional: '(optional)', tooMany: 'Too many tries. Wait a moment and try again.', failed: 'Something went wrong. Please try again.', offline: 'Could not reach the server. Check your connection and try again.', fileSize: '{label}: the file is larger than {mb} MB', fileHint: 'Up to {mb} MB' },
-    es: { optional: '(opcional)', tooMany: 'Demasiados intentos. Espera un momento y vuelve a intentarlo.', failed: 'Algo ha fallado. Vuelve a intentarlo.', offline: 'No se ha podido conectar con el servidor. Comprueba tu conexi\u00f3n y vuelve a intentarlo.', fileSize: '{label}: el archivo ocupa m\u00e1s de {mb} MB', fileHint: 'Hasta {mb} MB' },
-    ca: { optional: '(opcional)', tooMany: 'Massa intents. Espera un moment i torna-ho a provar.', failed: 'Alguna cosa ha fallat. Torna-ho a provar.', offline: 'No s\u2019ha pogut connectar amb el servidor. Comprova la connexi\u00f3 i torna-ho a provar.', fileSize: '{label}: el fitxer ocupa m\u00e9s de {mb} MB', fileHint: 'Fins a {mb} MB' },
-    fr: { optional: '(facultatif)', tooMany: 'Trop de tentatives. Patientez un instant et r\u00e9essayez.', failed: 'Une erreur est survenue. Veuillez r\u00e9essayer.', offline: 'Impossible de joindre le serveur. V\u00e9rifiez votre connexion et r\u00e9essayez.', fileSize: '{label} : le fichier d\u00e9passe {mb} Mo', fileHint: 'Jusqu\u2019\u00e0 {mb} Mo' },
-    de: { optional: '(optional)', tooMany: 'Zu viele Versuche. Warte einen Moment und versuche es erneut.', failed: 'Etwas ist schiefgelaufen. Bitte versuche es erneut.', offline: 'Der Server ist nicht erreichbar. Pr\u00fcfe deine Verbindung und versuche es erneut.', fileSize: '{label}: Die Datei ist gr\u00f6\u00dfer als {mb} MB', fileHint: 'Bis zu {mb} MB' },
-    it: { optional: '(facoltativo)', tooMany: 'Troppi tentativi. Attendi un momento e riprova.', failed: 'Qualcosa \u00e8 andato storto. Riprova.', offline: 'Impossibile raggiungere il server. Controlla la connessione e riprova.', fileSize: '{label}: il file supera {mb} MB', fileHint: 'Fino a {mb} MB' },
-    pt: { optional: '(opcional)', tooMany: 'Muitas tentativas. Aguarde um momento e tente de novo.', failed: 'Algo deu errado. Tente de novo.', offline: 'N\u00e3o foi poss\u00edvel conectar ao servidor. Verifique sua conex\u00e3o e tente de novo.', fileSize: '{label}: o arquivo tem mais de {mb} MB', fileHint: 'At\u00e9 {mb} MB' },
-    ja: { optional: '(\u4efb\u610f)', tooMany: '\u8a66\u884c\u56de\u6570\u304c\u591a\u3059\u304e\u307e\u3059\u3002\u3057\u3070\u3089\u304f\u3057\u3066\u304b\u3089\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002', failed: '\u30a8\u30e9\u30fc\u304c\u767a\u751f\u3057\u307e\u3057\u305f\u3002\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002', offline: '\u30b5\u30fc\u30d0\u30fc\u306b\u63a5\u7d9a\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002\u63a5\u7d9a\u3092\u78ba\u8a8d\u3057\u3066\u3001\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002', fileSize: '{label}: \u30d5\u30a1\u30a4\u30eb\u304c{mb} MB\u3092\u8d85\u3048\u3066\u3044\u307e\u3059', fileHint: '{mb} MB\u307e\u3067' },
-    ko: { optional: '(\uc120\ud0dd)', tooMany: '\uc2dc\ub3c4 \ud69f\uc218\uac00 \ub108\ubb34 \ub9ce\uc2b5\ub2c8\ub2e4. \uc7a0\uc2dc \ud6c4 \ub2e4\uc2dc \uc2dc\ub3c4\ud558\uc138\uc694.', failed: '\ubb38\uc81c\uac00 \ubc1c\uc0dd\ud588\uc2b5\ub2c8\ub2e4. \ub2e4\uc2dc \uc2dc\ub3c4\ud558\uc138\uc694.', offline: '\uc11c\ubc84\uc5d0 \uc5f0\uacb0\ud560 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4. \uc5f0\uacb0\uc744 \ud655\uc778\ud558\uace0 \ub2e4\uc2dc \uc2dc\ub3c4\ud558\uc138\uc694.', fileSize: '{label}: \ud30c\uc77c\uc774 {mb}MB\ubcf4\ub2e4 \ud07d\ub2c8\ub2e4', fileHint: '\ucd5c\ub300 {mb}MB' },
-    zh: { optional: '(\u9009\u586b)', tooMany: '\u5c1d\u8bd5\u6b21\u6570\u8fc7\u591a\uff0c\u8bf7\u7a0d\u540e\u518d\u8bd5\u3002', failed: '\u51fa\u4e86\u70b9\u95ee\u9898\uff0c\u8bf7\u91cd\u8bd5\u3002', offline: '\u65e0\u6cd5\u8fde\u63a5\u670d\u52a1\u5668\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u540e\u91cd\u8bd5\u3002', fileSize: '{label}\uff1a\u6587\u4ef6\u8d85\u8fc7 {mb} MB', fileHint: '\u6700\u5927 {mb} MB' }
+    en: { optional: '(optional)', tooMany: 'Too many tries. Wait a moment and try again.', failed: 'Something went wrong. Please try again.', offline: 'Could not reach the server. Check your connection and try again.', fileSize: '{label}: the file is larger than {mb} MB', fileHint: 'Up to {mb} MB', other: 'Other', otherPlaceholder: 'Type your answer', pickUpTo: 'Pick up to {max}' },
+    es: { optional: '(opcional)', tooMany: 'Demasiados intentos. Espera un momento y vuelve a intentarlo.', failed: 'Algo ha fallado. Vuelve a intentarlo.', offline: 'No se ha podido conectar con el servidor. Comprueba tu conexi\u00f3n y vuelve a intentarlo.', fileSize: '{label}: el archivo ocupa m\u00e1s de {mb} MB', fileHint: 'Hasta {mb} MB', other: 'Otro', otherPlaceholder: 'Escribe tu respuesta', pickUpTo: 'Elige hasta {max}' },
+    ca: { optional: '(opcional)', tooMany: 'Massa intents. Espera un moment i torna-ho a provar.', failed: 'Alguna cosa ha fallat. Torna-ho a provar.', offline: 'No s\u2019ha pogut connectar amb el servidor. Comprova la connexi\u00f3 i torna-ho a provar.', fileSize: '{label}: el fitxer ocupa m\u00e9s de {mb} MB', fileHint: 'Fins a {mb} MB', other: 'Altres', otherPlaceholder: 'Escriu la teva resposta', pickUpTo: 'Tria\u2019n fins a {max}' },
+    fr: { optional: '(facultatif)', tooMany: 'Trop de tentatives. Patientez un instant et r\u00e9essayez.', failed: 'Une erreur est survenue. Veuillez r\u00e9essayer.', offline: 'Impossible de joindre le serveur. V\u00e9rifiez votre connexion et r\u00e9essayez.', fileSize: '{label} : le fichier d\u00e9passe {mb} Mo', fileHint: 'Jusqu\u2019\u00e0 {mb} Mo', other: 'Autre', otherPlaceholder: 'Saisissez votre r\u00e9ponse', pickUpTo: 'Jusqu\u2019\u00e0 {max} choix' },
+    de: { optional: '(optional)', tooMany: 'Zu viele Versuche. Warte einen Moment und versuche es erneut.', failed: 'Etwas ist schiefgelaufen. Bitte versuche es erneut.', offline: 'Der Server ist nicht erreichbar. Pr\u00fcfe deine Verbindung und versuche es erneut.', fileSize: '{label}: Die Datei ist gr\u00f6\u00dfer als {mb} MB', fileHint: 'Bis zu {mb} MB', other: 'Sonstiges', otherPlaceholder: 'Gib deine Antwort ein', pickUpTo: 'Bis zu {max} ausw\u00e4hlen' },
+    it: { optional: '(facoltativo)', tooMany: 'Troppi tentativi. Attendi un momento e riprova.', failed: 'Qualcosa \u00e8 andato storto. Riprova.', offline: 'Impossibile raggiungere il server. Controlla la connessione e riprova.', fileSize: '{label}: il file supera {mb} MB', fileHint: 'Fino a {mb} MB', other: 'Altro', otherPlaceholder: 'Scrivi la tua risposta', pickUpTo: 'Scegli fino a {max}' },
+    pt: { optional: '(opcional)', tooMany: 'Muitas tentativas. Aguarde um momento e tente de novo.', failed: 'Algo deu errado. Tente de novo.', offline: 'N\u00e3o foi poss\u00edvel conectar ao servidor. Verifique sua conex\u00e3o e tente de novo.', fileSize: '{label}: o arquivo tem mais de {mb} MB', fileHint: 'At\u00e9 {mb} MB', other: 'Outro', otherPlaceholder: 'Digite sua resposta', pickUpTo: 'Escolha at\u00e9 {max}' },
+    ja: { optional: '(\u4efb\u610f)', tooMany: '\u8a66\u884c\u56de\u6570\u304c\u591a\u3059\u304e\u307e\u3059\u3002\u3057\u3070\u3089\u304f\u3057\u3066\u304b\u3089\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002', failed: '\u30a8\u30e9\u30fc\u304c\u767a\u751f\u3057\u307e\u3057\u305f\u3002\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002', offline: '\u30b5\u30fc\u30d0\u30fc\u306b\u63a5\u7d9a\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002\u63a5\u7d9a\u3092\u78ba\u8a8d\u3057\u3066\u3001\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002', fileSize: '{label}: \u30d5\u30a1\u30a4\u30eb\u304c{mb} MB\u3092\u8d85\u3048\u3066\u3044\u307e\u3059', fileHint: '{mb} MB\u307e\u3067', other: '\u305d\u306e\u4ed6', otherPlaceholder: '\u56de\u7b54\u3092\u5165\u529b', pickUpTo: '{max}\u500b\u307e\u3067\u9078\u629e' },
+    ko: { optional: '(\uc120\ud0dd)', tooMany: '\uc2dc\ub3c4 \ud69f\uc218\uac00 \ub108\ubb34 \ub9ce\uc2b5\ub2c8\ub2e4. \uc7a0\uc2dc \ud6c4 \ub2e4\uc2dc \uc2dc\ub3c4\ud558\uc138\uc694.', failed: '\ubb38\uc81c\uac00 \ubc1c\uc0dd\ud588\uc2b5\ub2c8\ub2e4. \ub2e4\uc2dc \uc2dc\ub3c4\ud558\uc138\uc694.', offline: '\uc11c\ubc84\uc5d0 \uc5f0\uacb0\ud560 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4. \uc5f0\uacb0\uc744 \ud655\uc778\ud558\uace0 \ub2e4\uc2dc \uc2dc\ub3c4\ud558\uc138\uc694.', fileSize: '{label}: \ud30c\uc77c\uc774 {mb}MB\ubcf4\ub2e4 \ud07d\ub2c8\ub2e4', fileHint: '\ucd5c\ub300 {mb}MB', other: '\uae30\ud0c0', otherPlaceholder: '\ub2f5\ubcc0\uc744 \uc785\ub825\ud558\uc138\uc694', pickUpTo: '\ucd5c\ub300 {max}\uac1c \uc120\ud0dd' },
+    zh: { optional: '(\u9009\u586b)', tooMany: '\u5c1d\u8bd5\u6b21\u6570\u8fc7\u591a\uff0c\u8bf7\u7a0d\u540e\u518d\u8bd5\u3002', failed: '\u51fa\u4e86\u70b9\u95ee\u9898\uff0c\u8bf7\u91cd\u8bd5\u3002', offline: '\u65e0\u6cd5\u8fde\u63a5\u670d\u52a1\u5668\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u540e\u91cd\u8bd5\u3002', fileSize: '{label}\uff1a\u6587\u4ef6\u8d85\u8fc7 {mb} MB', fileHint: '\u6700\u5927 {mb} MB', other: '\u5176\u4ed6', otherPlaceholder: '\u8f93\u5165\u4f60\u7684\u7b54\u6848', pickUpTo: '\u6700\u591a\u9009 {max} \u9879' }
   }
   var RTL = { ar: 1, he: 1, fa: 1, ur: 1 }
   var defaults = { labels: {}, values: {}, locale: '', onSuccess: null, onError: null }
@@ -178,6 +181,8 @@
       + '.choice span{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1px solid var(--_border);border-radius:999px;background:var(--_input);font-size:14px;transition:background-color .15s,border-color .15s,color .15s}'
       + '.choice input:checked + span{border-color:var(--_accent);background:color-mix(in srgb,var(--_accent) 14%,var(--_input));color:var(--_text);font-weight:550}'
       + '.choice input:focus-visible + span{box-shadow:0 0 0 3px color-mix(in srgb,var(--_accent) 22%,transparent)}'
+      + '.choice input:disabled + span{opacity:.45;cursor:not-allowed}'
+      + '.own[hidden]{display:none}'
       + '.button{height:44px;padding:0 20px;border:0;border-radius:calc(var(--_r) * .75);background:var(--_accent);color:var(--_on);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;transition:transform .12s ease,filter .15s,opacity .15s}'
       + '.stacked .button{width:100%;margin-top:4px}'
       + '.inline .button{flex:0 0 auto}'
@@ -238,6 +243,23 @@
     return out
   }
 
+  /** The box someone types their own answer in, shown while "Other" is picked (named apart from the field: submit puts it in the answer). */
+  function ownEl(f, W) {
+    var own = el('input', 'own', 'input')
+    own.type = 'text'
+    own.name = f.key + OWN
+    own.maxLength = 200
+    own.placeholder = W.otherPlaceholder
+    own.setAttribute('aria-label', W.other)
+    own.hidden = true
+    return own
+  }
+  function showOwn(own, on) {
+    own.hidden = !on
+    own.required = on
+    if (on) own.focus()
+  }
+
   function fieldEl(f, id, inline, W) {
     var label = f.label || f.key
     if (f.type === 'multiselect') {
@@ -247,20 +269,33 @@
       var title = text('span', 'label', 'label', label)
       title.id = id
       if (!f.required) title.appendChild(text('small', '', '', ' ' + W.optional))
+      if (f.maxChoices) title.appendChild(text('small', '', '', ' \u00b7 ' + fill(W.pickUpTo, { max: f.maxChoices })))
       group.setAttribute('aria-labelledby', id)
       var chips = el('div', 'choices', 'choices')
-      ;(f.options || []).forEach(function (option, i) {
-        var chip = el('label', 'choice', 'choice')
+      var boxes = []
+      var own = f.other ? ownEl(f, W) : null
+      // Past the most it may pick, the boxes left unticked wait.
+      function limit() {
+        var ticked = boxes.filter(function (b) { return b.checked }).length
+        boxes.forEach(function (b) { b.disabled = !!f.maxChoices && !b.checked && ticked >= f.maxChoices })
+      }
+      function chip(value, words) {
+        var c = el('label', 'choice', 'choice')
         var box = el('input')
         box.type = 'checkbox'
         box.name = f.key
-        box.value = option
-        chip.appendChild(box)
-        chip.appendChild(text('span', '', '', (f.optionLabels && f.optionLabels[i]) || option))
-        chips.appendChild(chip)
-      })
+        box.value = value
+        box.addEventListener('change', function () { if (value === OTHER) showOwn(own, box.checked); limit() })
+        boxes.push(box)
+        c.appendChild(box)
+        c.appendChild(text('span', '', '', words))
+        chips.appendChild(c)
+      }
+      ;(f.options || []).forEach(function (option, i) { chip(option, (f.optionLabels && f.optionLabels[i]) || option) })
+      if (own) chip(OTHER, W.other)
       group.appendChild(title)
       group.appendChild(chips)
+      if (own) group.appendChild(own)
       return group
     }
     if (f.type === 'checkbox') {
@@ -288,6 +323,12 @@
       input.appendChild(none)
       // The value is the option itself; what it says may be a translation.
       ;(f.options || []).forEach(function (option, i) { var opt = el('option'); opt.value = option; opt.textContent = (f.optionLabels && f.optionLabels[i]) || option; input.appendChild(opt) })
+      if (f.other) {
+        var mine = el('option')
+        mine.value = OTHER
+        mine.textContent = W.other
+        input.appendChild(mine)
+      }
     } else if (f.type === 'file') {
       input = el('input', '', 'input')
       input.type = 'file'
@@ -317,6 +358,11 @@
     else if (inline && f.type !== 'select') input.placeholder = label
     wrap.appendChild(name)
     wrap.appendChild(input)
+    if (f.type === 'select' && f.other) {
+      var typed = ownEl(f, W)
+      input.addEventListener('change', function () { showOwn(typed, input.value === OTHER) })
+      wrap.appendChild(typed)
+    }
     return wrap
   }
 
@@ -392,9 +438,11 @@
         var input = f.hidden ? null : formEl.elements[f.key]
         if (!input) return
         if (f.type === 'file') { if (input.files && input.files[0]) files[f.key] = input.files[0]; return }
-        // One box comes back as itself, several as a list.
-        if (f.type === 'multiselect') { values[f.key] = [].filter.call(input.length === undefined ? [input] : input, function (c) { return c.checked }).map(function (c) { return c.value }); return }
-        values[f.key] = f.type === 'checkbox' ? input.checked : input.value
+        // One box comes back as itself, several as a list; "Other" as what was typed under it.
+        var typed = formEl.elements[f.key + OWN]
+        var own = function (v) { return v === OTHER ? (typed ? typed.value.trim() : '') : v }
+        if (f.type === 'multiselect') { values[f.key] = [].filter.call(input.length === undefined ? [input] : input, function (c) { return c.checked }).map(function (c) { return own(c.value) }).filter(Boolean); return }
+        values[f.key] = f.type === 'checkbox' ? input.checked : own(input.value)
       })
       values.website = trap.value
       if (form.locale) values.locale = form.locale

@@ -35,8 +35,8 @@ everything else is up to you, from a single email box to a longer form.
 | `number` | an attribute (a number) | |
 | `url` | an attribute | An http(s) address. |
 | `phone` | an attribute | Digits, spaces, `+ ( ) . / -`. |
-| `select` | an attribute | One of up to 20 options. |
-| `multiselect` | an attribute (the picks joined with `, `) | Any of up to 20 options: send a list. |
+| `select` | an attribute | One of up to 20 options, or an own answer with `other`. |
+| `multiselect` | an attribute (the picks joined with `, `) | Any of up to 20 options: send a list. `maxChoices` caps it, `other` adds an own answer. |
 | `checkbox` | an attribute (`true` / `false`) | Make it required for "I agree to…". |
 | `file` | a private file of the contact | Up to 3 per form. See [Files](#files). |
 
@@ -55,6 +55,18 @@ form's email field can be hidden.
 A `multiselect` answer is a list of option values in JSON (`["iPhone", "Mac"]`),
 the field's name once per ticked box from a plain HTML form, or one text of
 options separated by commas. Any value that is not an option is an error.
+`maxChoices` (0 to 20, 0 is no limit) is the most it may pick; more is an error
+in the visitor's language, and the script, the hosted page and the Swift snippet
+stop more boxes being ticked.
+
+A `select` or `multiselect` with `other: true` adds one more choice, **Other**,
+where people type their own answer (up to 200 characters). It is kept in place
+of an option: a select's answer is the typed text, a multiselect's list ends
+with it (`["iPhone", "My own phone"]`), and it counts toward `maxChoices`. Only
+one value that is not an option is taken; two are an error. A plain HTML form
+sends it as one more `<input type="text">` under the field's name (the server
+keeps the first value that is filled in for a select). The results add own
+answers up as `other`, with the newest few in `samples`.
 
 ### Words and look
 
@@ -174,10 +186,12 @@ email or a tag, and no address or IP is kept with the response. Make one with
   `402` with the form's "closed" words. Delete responses (or the form) to make room.
 - **Totals** count every response against the fields as they are now: each
   option of a choice with how often it was picked (every option, 0 included;
-  a picked option removed since comes after), a checkbox's `true` and `false`,
-  and a number's lowest, highest, mean and median with its most common values.
-  Text answers are in the list and the CSV.
-- **Deleting the form** deletes its responses.
+  a picked option removed since comes after, unless the choice has `other`,
+  where it counts as an own answer), a checkbox's `true` and `false`, a
+  number's lowest, highest, mean and median with its most common values, and
+  the newest five written answers of a text field. Every text answer is in the
+  list and the CSV. See [Results and AI reviews](#results-and-ai-reviews).
+- **Deleting the form** deletes its responses and its AI reviews.
 
 ```bash
 HOST=https://YOUR-SUPPORT-HOST
@@ -210,9 +224,14 @@ curl -s -X DELETE $HOST/v1/admin/lead-forms/FORM_ID/responses/RESPONSE_ID -H "au
   "total": 2,
   "fields": [
     { "id": "fd_1", "key": "likes", "type": "multiselect", "label": "What do you use most?", "answered": 2, "counts": { "Editing": 2, "Albums": 0, "Sync": 1 } },
-    { "id": "fd_2", "key": "missing", "type": "textarea", "label": "What is missing?", "answered": 1 },
-    { "id": "fd_3", "key": "app_version", "type": "text", "label": "Text", "answered": 2 }
-  ]
+    { "id": "fd_2", "key": "missing", "type": "textarea", "label": "What is missing?", "answered": 1, "samples": ["Video"] },
+    { "id": "fd_3", "key": "app_version", "type": "text", "label": "Text", "answered": 2, "samples": ["1.4", "1.3"] }
+  ],
+  "overview": {
+    "first": "2026-12-01T09:12:00.000Z", "last": "2026-12-12T18:40:00.000Z",
+    "last7": 1, "prev7": 1, "last30": 2, "daily": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+    "locales": [{ "locale": "en", "count": 2 }], "completion": 100
+  }
 }
 ```
 
@@ -220,6 +239,46 @@ A response is `{ id, formId, answers, locale, createdAt }`; a `multiselect`
 answer is a list. The CSV has a column per field key (a multiselect's picks
 joined with `; `), then `createdAt` and `locale`, newest first; a cell that would
 start a spreadsheet formula starts with `'`.
+
+## Results and AI reviews
+
+A form's page in the panel (and in the app) has two views: **Edit** and
+**Results** (`?view=results` links straight to it). Results starts with an
+overview: how many answers came in, this week against the week before, a bar
+per day for the last 30 days, the latest and the first answer, the languages
+they came in, and how much of the form the average answer fills in (a sign-up
+form shows how many leads are on the list instead). Then every question added
+up, then the answers themselves: a questionnaire's responses (and the CSV), or
+a sign-up form's leads. A sign-up form's results read its leads' contacts, so a
+contact that was already there keeps its own date and earlier answers.
+
+**Review with AI** has the AI read the answers: the totals of every answer and
+the newest 300 one by one, without emails, names or phone numbers. It writes,
+in your panel's language, what stands out, the themes in written answers (with
+short quotes), what is worth acting on and what to change in the form. Each
+review is kept with its date and the number of answers it covered, so earlier
+ones stay readable and the panel says how many answers came in since; a form
+keeps its newest 50, and they go with the form. It uses the workspace's AI
+provider, or the server's gateway (metered in AI credits).
+
+```bash
+# What the answers add up to, with the overview
+curl -s $HOST/v1/admin/lead-forms/FORM_ID/results -H "authorization: Bearer $KEY"
+
+# A new AI review (saved), the saved ones newest first, and deleting one
+curl -s -X POST $HOST/v1/admin/lead-forms/FORM_ID/reviews -H "authorization: Bearer $KEY" -H 'content-type: application/json' -d '{"locale":"en"}'
+curl -s $HOST/v1/admin/lead-forms/FORM_ID/reviews -H "authorization: Bearer $KEY"
+curl -s -X DELETE $HOST/v1/admin/lead-forms/FORM_ID/reviews/REVIEW_ID -H "authorization: Bearer $KEY"
+```
+
+```json
+{ "review": { "id": "Rv8…", "formId": "FORM_ID", "text": "Most people come for editing…", "count": 240, "locale": "en", "createdAt": "2026-12-13T10:02:11.000Z" } }
+```
+
+A review answers `501` when no AI is set up, `402` when the workspace has used
+this month's AI credits, `400` when the form has no answers yet, and `429` past
+six a minute per person. Want your own analysis instead? Read the responses
+or the CSV.
 
 ## Plug and play: web
 
@@ -235,8 +294,9 @@ shadow root (your CSS and its CSS never collide). It posts the answers itself an
 shows the thank-you words; a form with double opt-in shows its `confirmMessage`.
 A form with a file field sends its answers as `multipart/form-data`, checks each
 file's size before sending and shows how large a file may be. A `multiselect`
-is a row of options to tick, hidden fields are not drawn (`values` answers them),
-and a questionnaire has no email box unless you add one.
+is a row of options to tick (no more than `maxChoices`), a choice with `other`
+shows a box to type in once **Other** is picked, hidden fields are not drawn
+(`values` answers them), and a questionnaire has no email box unless you add one.
 
 ### Options
 
@@ -317,7 +377,8 @@ key; the panel's **HTML** tab writes this for your form:
 
 A wrong answer comes back as the hosted page with the problem and what was typed.
 A `multiselect` is one checkbox per option, all with the field's key as `name`
-and the option as `value`; a hidden field is `<input type="hidden">` with the
+and the option as `value`; a choice with `other` adds an `<input type="text">`
+with the same `name`; a hidden field is `<input type="hidden">` with the
 answer as its `value`.
 A form with a file field needs `enctype="multipart/form-data"` and an
 `<input type="file" name="<key>">`; the HTML tab writes both. Add
@@ -355,10 +416,16 @@ struct HelpBitesLeadFormData: Decodable, Equatable {
     /// The values a choice sends; `optionLabels` say what they show in this language.
     let options: [String]
     let optionLabels: [String]?
+    /// A choice with one more choice, "Other", where people type their own answer.
+    let other: Bool?
+    /// A multiselect: the most it may pick ("Other" included), 0 for no limit.
+    let maxChoices: Int?
     /// `file` fields: images, documents or any, and the largest file in MB.
     let accept: String?
     let maxMB: Int?
   }
+  /// Built-in words in `locale`.
+  struct Words: Decodable, Equatable { let other, otherPlaceholder, pickUpTo: String }
   struct Content: Decodable, Equatable { let title, description, buttonLabel, successTitle, successMessage, confirmMessage, footnote: String }
   struct Style: Decodable, Equatable { let accent: String; let radius: Double }
   let key: String
@@ -370,6 +437,7 @@ struct HelpBitesLeadFormData: Decodable, Equatable {
   let content: Content
   let style: Style
   let doubleOptIn: Bool
+  let words: Words?
 }
 
 struct HelpBitesLeadForm: View {
@@ -391,6 +459,8 @@ struct HelpBitesLeadForm: View {
   @State private var text: [String: String] = [:]
   @State private var ticked: [String: Bool] = [:]
   @State private var picked: [String: Set<String>] = [:]
+  /// A choice's own answer, by key, while its "Other" is picked (a multiselect's in `picked` as `Self.other`, a select's in `text`).
+  @State private var own: [String: String] = [:]
   /// Sent with a questionnaire, so a retry keeps one response.
   @State private var clientId = UUID().uuidString
   @State private var files: [String: (name: String, data: Data)] = [:]
@@ -414,6 +484,8 @@ struct HelpBitesLeadForm: View {
     let url = host.appending(path: form.isEmpty ? "v1/forms/\(projectKey)" : "v1/forms/\(projectKey)/\(form)")
     return locale.isEmpty ? url : url.appending(queryItems: [URLQueryItem(name: "locale", value: locale)])
   }
+  /// "Other" among a choice's values: options are trimmed, so none starts with a space.
+  private static let other = " other"
   #if os(iOS)
   private static let keyboards: [String: UIKeyboardType] = ["email": .emailAddress, "number": .decimalPad, "url": .URL, "phone": .phonePad]
   #endif
@@ -428,21 +500,30 @@ struct HelpBitesLeadForm: View {
         switch field.type {
         case "checkbox": Toggle(field.label, isOn: binding(ticked, field.key, false)).tint(tint)
         case "multiselect":
+          let words = data.words
+          let max = field.maxChoices ?? 0
+          let full = max > 0 && picked[field.key, default: []].count >= max
+          let choices = field.options.enumerated().map { ($0.element, field.optionLabels?[$0.offset] ?? $0.element) } + (field.other == true ? [(Self.other, words?.other ?? "Other")] : [])
           VStack(alignment: .leading, spacing: 6) {
-            Text(field.label).font(.subheadline).foregroundStyle(.secondary)
-            ForEach(Array(field.options.enumerated()), id: \.offset) { i, option in
-              Toggle(field.optionLabels?[i] ?? option, isOn: Binding(
-                get: { picked[field.key, default: []].contains(option) },
-                set: { if $0 { picked[field.key, default: []].insert(option) } else { picked[field.key]?.remove(option) } }
+            Text(max > 0 ? "\(field.label) · \((words?.pickUpTo ?? "Pick up to {max}").replacingOccurrences(of: "{max}", with: "\(max)"))" : field.label).font(.subheadline).foregroundStyle(.secondary)
+            ForEach(choices, id: \.0) { value, shown in
+              let on = picked[field.key, default: []].contains(value)
+              Toggle(shown, isOn: Binding(
+                get: { on },
+                set: { if $0 { picked[field.key, default: []].insert(value) } else { picked[field.key]?.remove(value) } }
               ))
               .tint(tint)
+              .disabled(full && !on)
             }
+            if picked[field.key, default: []].contains(Self.other) { ownField(field.key, words, radius) }
           }
         case "select":
           Picker(field.label, selection: binding(text, field.key, "")) {
             Text("—").tag("")
             ForEach(Array(field.options.enumerated()), id: \.offset) { i, option in Text(field.optionLabels?[i] ?? option).tag(option) }
+            if field.other == true { Text(data.words?.other ?? "Other").tag(Self.other) }
           }
+          if text[field.key] == Self.other { ownField(field.key, data.words, radius) }
         case "file":
           Button { picking = field.key } label: {
             Label(files[field.key]?.name ?? field.label, systemImage: files[field.key] == nil ? "paperclip" : "checkmark.circle")
@@ -477,6 +558,13 @@ struct HelpBitesLeadForm: View {
     }
   }
 
+  /// Where someone types their own answer, under a choice's "Other".
+  private func ownField(_ key: String, _ words: HelpBitesLeadFormData.Words?, _ radius: Double) -> some View {
+    TextField(words?.otherPlaceholder ?? "Type your answer", text: Binding(get: { own[key] ?? "" }, set: { own[key] = $0 }))
+      .padding(12)
+      .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: radius * 0.75))
+  }
+
   private func done(_ data: HelpBitesLeadFormData, _ pending: Bool) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       Label(data.content.successTitle, systemImage: "checkmark.circle.fill").font(.headline)
@@ -487,10 +575,15 @@ struct HelpBitesLeadForm: View {
   private func missing(_ field: HelpBitesLeadFormData.Field) -> Bool {
     switch field.type {
     case "checkbox": ticked[field.key] != true
-    case "multiselect": picked[field.key, default: []].isEmpty
+    case "multiselect": picked[field.key, default: []].subtracting([Self.other]).isEmpty && ownAnswer(field.key, picked[field.key, default: []].contains(Self.other)).isEmpty
+    case "select": text[field.key] == Self.other ? ownAnswer(field.key, true).isEmpty : (text[field.key] ?? "").isEmpty
     case "file": files[field.key] == nil
     default: (text[field.key] ?? "").isEmpty
     }
+  }
+
+  private func ownAnswer(_ key: String, _ picked: Bool) -> String {
+    picked ? (own[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : ""
   }
 
   private func binding<T>(_ store: [String: T], _ key: String, _ empty: T) -> Binding<T> {
@@ -530,8 +623,13 @@ struct HelpBitesLeadForm: View {
     var answers: [String: Any] = values
     for (key, value) in text { answers[key] = value.trimmingCharacters(in: .whitespacesAndNewlines) }
     for (key, value) in ticked { answers[key] = value }
-    // A multiselect sends a list, in the form's order.
-    for field in data.fields where field.type == "multiselect" && field.hidden != true { answers[field.key] = field.options.filter { picked[field.key, default: []].contains($0) } }
+    // A multiselect sends a list, in the form's order, and what was typed under "Other" last; a select sends that in place of an option.
+    for field in data.fields where field.type == "multiselect" && field.hidden != true {
+      let chosen = picked[field.key, default: []]
+      let typed = ownAnswer(field.key, chosen.contains(Self.other))
+      answers[field.key] = field.options.filter { chosen.contains($0) } + (typed.isEmpty ? [] : [typed])
+    }
+    for field in data.fields where field.type == "select" && text[field.key] == Self.other { answers[field.key] = ownAnswer(field.key, true) }
     if data.kind == "survey" { answers["clientId"] = clientId }
     // Errors and emails come in the language the form was shown in.
     if let locale = data.locale { answers["locale"] = locale }
@@ -610,11 +708,12 @@ curl -s 'https://YOUR-SUPPORT-HOST/v1/forms/PROJECT_PUBLIC_KEY/waitlist?locale=e
     "project": { "name": "Acme", "logoUrl": "https://cdn.acme.test/icon.png" },
     "fields": [
       { "id": "fd_1", "key": "email", "type": "email", "label": "Correo", "placeholder": "tu@ejemplo.com", "required": true, "options": [], "optionLabels": [], "accept": "", "maxMB": 0, "hidden": false },
-      { "id": "fd_2", "key": "role", "type": "select", "label": "Tu rol", "placeholder": "", "required": false, "options": ["Founder", "Developer"], "optionLabels": ["Fundador", "Desarrollador"], "accept": "", "maxMB": 0, "hidden": false },
+      { "id": "fd_2", "key": "role", "type": "select", "label": "Tu rol", "placeholder": "", "required": false, "options": ["Founder", "Developer"], "optionLabels": ["Fundador", "Desarrollador"], "other": true, "maxChoices": 0, "accept": "", "maxMB": 0, "hidden": false },
       { "id": "fd_3", "key": "cv", "type": "file", "label": "Currículum", "placeholder": "", "required": false, "options": [], "optionLabels": [], "accept": "documents", "maxMB": 5, "hidden": false }
     ],
     "content": { "title": "Join the waitlist", "description": "…", "buttonLabel": "Join the waitlist", "successTitle": "You are on the list", "successMessage": "…", "confirmMessage": "…", "footnote": "" },
     "style": { "accent": "#0ea5e9", "background": "", "text": "", "radius": 12, "font": "system", "layout": "stacked" },
+    "words": { "other": "Otro", "otherPlaceholder": "Escribe tu respuesta", "pickUpTo": "Elige hasta {max}" },
     "look": { "scheme": "auto", "radius": 12, "shadow": "soft", "shadowCss": "0 1px 2px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.08)", "fontFamily": "ui-sans-serif, system-ui, sans-serif", "light": { "accent": "#0ea5e9", "background": "#ffffff", "surface": "#fafaf9", "text": "#1c1917", "muted": "#78716c", "border": "#e7e5e4" }, "dark": { "accent": "#0ea5e9", "background": "#0c0a09", "surface": "#1c1917", "text": "#f5f5f4", "muted": "#a8a29e", "border": "#292524" } }
   }
 }
@@ -632,7 +731,9 @@ curl -s https://YOUR-SUPPORT-HOST/v1/forms/PROJECT_PUBLIC_KEY/waitlist \
 ```
 
 Send a choice's value from `options` (what `optionLabels` shows in that
-language is understood too), and a `multiselect`'s as a list. Don't draw a field
+language is understood too), and a `multiselect`'s as a list. With `other: true`,
+draw one more choice (`words.other`) and send what is typed under it in place
+of an option; keep a multiselect to `maxChoices` picks (`words.pickUpTo`). Don't draw a field
 with `hidden: true`; send its answer yourself. `kind: "survey"` is a
 [questionnaire](#questionnaires): `pending` is always `false`. `locale` (or `Accept-Language`) sets the language of
 errors and emails.

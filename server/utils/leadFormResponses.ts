@@ -1,6 +1,7 @@
 import { createError } from 'h3'
-import { LEAD_FORM_LIMITS, leadFieldsOf, leadFormKindOf, leadResponsesCsv, tallyLeadResponses, type LeadAnswer, type LeadFormResponse, type LeadFormResults } from '#shared/leadForms'
+import { LEAD_FORM_LIMITS, leadFieldsOf, leadFormKindOf, leadResponsesCsv, leadResultsOverview, tallyLeadResponses, type LeadAnswer, type LeadAnswerRow, type LeadFormField, type LeadFormResponse, type LeadFormResults } from '#shared/leadForms'
 import { eachBatch } from './batches'
+import { contactQuery } from './contacts'
 import { iso, pointerId, type ParseObject } from './parse'
 
 // A questionnaire's responses (lead forms of kind `survey`): one
@@ -59,10 +60,39 @@ async function allResponses(form: ParseObject): Promise<LeadFormResponse[]> {
   return out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
 }
 
-/** Every response added up, against the form's fields as they are now. */
-export async function leadFormResults(form: ParseObject): Promise<LeadFormResults> {
-  const fields = leadFieldsOf(form.get('fields'), leadFormKindOf(form.get('kind')))
-  return tallyLeadResponses(fields, (await allResponses(form)).map(r => r.answers))
+/**
+ * A sign-up form's answers, read back from its leads: the email, the name and each field's contact
+ * attribute (a multiselect's "A, B" split again), in the contact's language, newest first.
+ */
+async function leadAnswers(project: ParseObject, form: ParseObject, fields: LeadFormField[]): Promise<LeadAnswerRow[]> {
+  // ponytail: a contact that was already there keeps its own createdAt and attributes (forms only fill gaps), so its answers and date may predate this form.
+  const out: LeadAnswerRow[] = []
+  await eachBatch(() => contactQuery(project).equalTo('leadForms', form.id), (rows) => {
+    for (const row of rows) {
+      const attributes = (row.get('attributes') || {}) as Record<string, unknown>
+      const answers: Record<string, unknown> = {}
+      for (const f of fields) {
+        const value = f.type === 'email' || f.type === 'name' ? row.get(f.type) : attributes[f.key]
+        if (value === undefined || value === null || value === '') continue
+        answers[f.key] = f.type === 'multiselect' && typeof value === 'string' ? value.split(', ') : value
+      }
+      out.push({ answers, locale: String(row.get('language') || ''), createdAt: iso(row.createdAt) })
+    }
+  }, { batchSize: 1000 })
+  return out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+}
+
+/** Every answer of a form, newest first: a questionnaire's responses, a sign-up form's leads. */
+export async function leadAnswerRows(project: ParseObject, form: ParseObject): Promise<{ fields: LeadFormField[], rows: LeadAnswerRow[] }> {
+  const kind = leadFormKindOf(form.get('kind'))
+  const fields = leadFieldsOf(form.get('fields'), kind)
+  return { fields, rows: kind === 'survey' ? await allResponses(form) : await leadAnswers(project, form, fields) }
+}
+
+/** Every answer added up against the form's fields as they are now, with the overview on top. */
+export async function leadFormResults(project: ParseObject, form: ParseObject): Promise<LeadFormResults> {
+  const { fields, rows } = await leadAnswerRows(project, form)
+  return { ...tallyLeadResponses(fields, rows.map(r => r.answers)), overview: leadResultsOverview(fields, rows) }
 }
 
 /** Every response as CSV, newest first. */

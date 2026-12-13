@@ -95,6 +95,10 @@ struct LeadFormField: Codable, Identifiable, Equatable, Sendable {
   var maxMB = 0
   /// Not drawn: its answer comes from the embed's values or the API (an app version, say). Never required.
   var hidden = false
+  /// `select` and `multiselect`: an "Other" choice where people type their own answer, kept in place of an option.
+  var other = false
+  /// `multiselect`: how many it may pick at most, an "Other" answer included; 0 is no limit.
+  var maxChoices = 0
 
   /// A field a translation or a site has nothing to put in the placeholder of.
   var hasPlaceholder: Bool { !["checkbox", "select", "multiselect", "file"].contains(type) }
@@ -111,7 +115,7 @@ struct LeadFormField: Codable, Identifiable, Equatable, Sendable {
 }
 
 extension LeadFormField {
-  /// Servers before questionnaires send no `hidden`.
+  /// Servers before questionnaires send no `hidden`, and before results no `other` or `maxChoices`.
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = try c.decode(String.self, forKey: .id)
@@ -124,6 +128,8 @@ extension LeadFormField {
     accept = try c.decodeIfPresent(String.self, forKey: .accept) ?? ""
     maxMB = try c.decodeIfPresent(Int.self, forKey: .maxMB) ?? 0
     hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+    other = try c.decodeIfPresent(Bool.self, forKey: .other) ?? false
+    maxChoices = try c.decodeIfPresent(Int.self, forKey: .maxChoices) ?? 0
   }
 }
 
@@ -394,6 +400,10 @@ struct LeadFormResults: Decodable, Equatable, Sendable {
     let stats: Stats?
     /// number only: the most common values, most common first.
     let values: [Value]?
+    /// Choices with "Other": how many typed their own answer.
+    let other: Int?
+    /// The newest few written answers (text fields), or "Other" answers (choices).
+    let samples: [String]?
 
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -405,20 +415,47 @@ struct LeadFormResults: Decodable, Equatable, Sendable {
       counts = try? c.decodeIfPresent([String: Int].self, forKey: .counts)
       stats = try? c.decodeIfPresent(Stats.self, forKey: .stats)
       values = try? c.decodeIfPresent([Value].self, forKey: .values)
+      other = try? c.decodeIfPresent(Int.self, forKey: .other)
+      samples = try? c.decodeIfPresent([String].self, forKey: .samples)
     }
-    private enum CodingKeys: String, CodingKey { case id, key, type, label, answered, counts, stats, values }
+    private enum CodingKeys: String, CodingKey { case id, key, type, label, answered, counts, stats, values, other, samples }
+  }
+
+  /// The top of the results (`LeadResultsOverview`): when answers came in, in which languages, and how complete they are.
+  struct Overview: Decodable, Equatable, Sendable {
+    struct Language: Decodable, Equatable, Sendable { let locale: String; let count: Int }
+    let first, last: String?
+    let last7, prev7, last30: Int
+    /// The last 30 days (UTC), oldest first, today last.
+    let daily: [Int]
+    /// Most first; '' is an answer that sent no language.
+    let locales: [Language]
+    /// 0 to 100: the share of its visible fields the average answer fills in.
+    let completion: Int
   }
 
   let total: Int
   let fields: [Field]
+  /// Servers before results send none.
+  let overview: Overview?
 
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     total = try c.decodeIfPresent(Int.self, forKey: .total) ?? 0
     fields = try c.decodeIfPresent([Field].self, forKey: .fields) ?? []
+    overview = try? c.decodeIfPresent(Overview.self, forKey: .overview)
   }
-  private enum CodingKeys: String, CodingKey { case total, fields }
+  private enum CodingKeys: String, CodingKey { case total, fields, overview }
 }
+
+/// A saved AI review of a form's answers (`LeadFormReview`): Markdown, how many answers it read, and when.
+struct LeadFormReview: Decodable, Identifiable, Equatable, Sendable {
+  let id, formId, text, locale: String
+  let count: Int
+  let createdAt: String?
+}
+struct LeadFormReviews: Decodable, Sendable { let reviews: [LeadFormReview] }
+struct LeadFormReviewEnvelope: Decodable, Sendable { let review: LeadFormReview }
 
 private extension Array {
   subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }

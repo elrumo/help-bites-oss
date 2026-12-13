@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { LEAD_FORM_LIMITS, leadFieldsOf, leadResponsesCsv, readLeadSubmission, readMultiselect, tallyLeadResponses, validateLeadFields } from '../shared/leadForms'
+import { LEAD_FORM_LIMITS, leadFieldsOf, leadResponsesCsv, leadResultsOverview, leadReviewPrompt, readLeadSubmission, readMultiselect, tallyLeadResponses, validateLeadFields } from '../shared/leadForms'
 import { storeLeadResponse } from '../server/utils/leadFormResponses'
 import { leadFormPage, toPublicLeadForm } from '../server/utils/leadForms'
 
@@ -66,6 +66,91 @@ describe('multiselect answers', () => {
     const withRef = survey([{ type: 'text', key: 'q' }, { type: 'text', key: 'ref', hidden: true }])
     expect(readLeadSubmission(withRef, { q: 'Hi', ref: 'ad-7' }).submission.attributes).toEqual({ q: 'Hi', ref: 'ad-7' })
     expect(readLeadSubmission(withRef, { q: 'Hi' })).toEqual({ submission: { email: '', name: '', attributes: { q: 'Hi' }, bot: false }, errors: [] })
+  })
+})
+
+describe('"Other" and the most choices', () => {
+  const fields = survey([
+    { type: 'multiselect', key: 'likes', label: 'Likes', options: ['Speed', 'Design', 'Price'], other: true, maxChoices: 2 },
+    { type: 'select', key: 'role', label: 'Role', options: ['Founder', 'Developer'], other: true },
+    { type: 'select', key: 'plan', label: 'Plan', options: ['Free', 'Pro'] }
+  ])
+  const read = (body: Record<string, unknown>) => readLeadSubmission(fields, body)
+
+  test('only choices keep the switches; maxChoices is a multiselect\'s, from 0 to the option limit', () => {
+    expect(fields.map(f => [f.other, f.maxChoices])).toEqual([[true, 2], [true, 0], [false, 0]])
+    expect(survey([{ type: 'text', key: 'q', other: true, maxChoices: 3 }])[0]).toMatchObject({ other: false, maxChoices: 0 })
+    expect(validateLeadFields([{ type: 'multiselect', key: 'm', label: 'M', options: ['A'], maxChoices: 21 }], 'survey').errors[0]).toContain('maxChoices')
+    expect(validateLeadFields([{ type: 'multiselect', key: 'm', label: 'M', options: ['A'], maxChoices: 1.5 }], 'survey').errors[0]).toContain('maxChoices')
+    expect(leadFieldsOf([{ ...fields[0]!, maxChoices: '3' as any }], 'survey')[0]!.maxChoices).toBe(3)
+  })
+
+  test('an own answer is kept after the options, once, and counts toward the most', () => {
+    expect(read({ likes: ['My own', 'Speed'] }).submission.attributes).toEqual({ likes: ['Speed', 'My own'] })
+    expect(read({ likes: ['One', 'Two'] }).errors).toEqual(['Likes: pick one of the options'])
+    expect(read({ likes: ['Speed', 'Design', 'Mine'] }).errors).toEqual(['Likes: pick up to 2'])
+    expect(read({ likes: ['Speed', 'Design'] }).errors).toEqual([])
+  })
+
+  test('a select takes typed words with "Other", the first filled-in value of a plain form, and options without', () => {
+    expect(read({ role: 'Designer' }).submission.attributes).toEqual({ role: 'Designer' })
+    expect(read({ role: ['', 'Designer'] }).submission.attributes).toEqual({ role: 'Designer' })
+    expect(read({ role: ['Founder', ''] }).submission.attributes).toEqual({ role: 'Founder' })
+    expect(read({ plan: 'Team' }).errors).toEqual(['Plan: pick one of the options'])
+    expect(String(read({ role: 'x'.repeat(500) }).submission.attributes.role).length).toBe(LEAD_FORM_LIMITS.text)
+  })
+
+  test('own answers add up as "other", with the newest in samples', () => {
+    const [likes, role] = tallyLeadResponses(fields, [{ likes: ['Speed', 'Fast sync'] }, { likes: ['Design'], role: 'Designer' }, { role: 'Founder' }]).fields
+    expect(likes).toMatchObject({ answered: 2, counts: { Speed: 1, Design: 1, Price: 0 }, other: 1, samples: ['Fast sync'] })
+    expect(role).toMatchObject({ answered: 2, counts: { Founder: 1, Developer: 0 }, other: 1, samples: ['Designer'] })
+  })
+
+  test('the hosted page draws an "Other" box under the same name, and the limit', () => {
+    const project = fake('p1', { name: 'Acme', publicKey: 'pk_1', settings: {} })
+    const row = fake('lf1', { key: 'q', name: 'Q', kind: 'survey', active: true, fields, content: {}, style: {}, settings: {}, translations: {}, locale: 'en' })
+    const html = leadFormPage(project, row, { values: { role: 'Designer' } })
+    expect(html).toContain('Pick up to 2')
+    expect(html.match(/<input type="text" name="likes"/g)?.length).toBe(1)
+    expect(html).toContain('<input type="text" name="role" value="Designer"')
+    expect(html).toContain('<select name="role">')
+    expect(toPublicLeadForm(project, row).words).toEqual({ other: 'Other', otherPlaceholder: expect.any(String), pickUpTo: 'Pick up to {max}' })
+  })
+})
+
+describe('the overview and the AI review prompt', () => {
+  const fields = survey([
+    { type: 'email', key: 'email' },
+    { type: 'select', key: 'role', label: 'Role', options: ['Founder', 'Developer'] },
+    { type: 'textarea', key: 'missing', label: 'Missing' }
+  ])
+  const now = new Date('2026-12-13T12:00:00Z')
+  const day = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString()
+  const rows = [
+    { answers: { email: 'ada@example.com', role: 'Founder', missing: 'Offline mode' }, locale: 'es', createdAt: day(0) },
+    { answers: { role: 'Developer' }, locale: 'en', createdAt: day(2) },
+    { answers: { role: 'Founder' }, locale: 'es', createdAt: day(9) },
+    { answers: {}, locale: '', createdAt: day(40) }
+  ]
+
+  test('weeks, days, languages and how much of the form an answer fills in', () => {
+    const o = leadResultsOverview(fields, rows, now)!
+    expect(o).toMatchObject({ first: day(40), last: day(0), last7: 2, prev7: 1, last30: 3 })
+    expect(o.daily).toHaveLength(30)
+    expect(o.daily.at(-1)).toBe(1)
+    expect(o.daily.at(-3)).toBe(1)
+    // An answer with no language counts too: the panel shows it as "not sent".
+    expect(o.locales).toEqual([{ locale: 'es', count: 2 }, { locale: '', count: 1 }, { locale: 'en', count: 1 }])
+    expect(o.completion).toBe(Math.round((3 / 3 + 1 / 3 + 1 / 3 + 0) / 4 * 100))
+  })
+
+  test('the prompt has the totals and the answers, never an email, and asks for the language', () => {
+    const results = tallyLeadResponses(fields, rows.map(r => r.answers))
+    const prompt = leadReviewPrompt({ name: 'Beta survey', kind: 'survey', fields } as any, results, rows, 'es')
+    expect(prompt).toContain('Offline mode')
+    expect(prompt).toContain('Founder')
+    expect(prompt).not.toContain('ada@example.com')
+    expect(prompt.trim().endsWith('Write the review in es.')).toBe(true)
   })
 })
 

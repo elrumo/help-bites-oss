@@ -381,11 +381,14 @@ where you meet them in the panel; ask the server for the live list with `tools/l
 | `list_lead_forms` | A project's waitlists, interest forms and questionnaires, with their sign-up and response numbers. |
 | `get_lead_form` | One form: kind, fields, words, look, settings, translations. |
 | `create_lead_form` | Add a form from a preset, or a questionnaire (`kind: survey`); it is live at once. |
-| `update_lead_form` | Change the kind, fields (`multiselect`, `hidden`), words, look, settings or close the form. |
-| `delete_lead_form` | Delete a form; its leads stay contacts, a questionnaire's responses go: asks first. |
+| `update_lead_form` | Change the kind, fields (`multiselect`, `hidden`, `other`, `maxChoices`), words, look, settings or close the form. |
+| `delete_lead_form` | Delete a form; its leads stay contacts, a questionnaire's responses and its AI reviews go: asks first. |
 | `translate_lead_form` | Translate a form into other languages with AI. |
 | `list_lead_form_responses` | A questionnaire's responses, newest first, a page at a time. |
-| `get_lead_form_results` | A questionnaire's answers added up: counts per option, number stats and most common values. |
+| `get_lead_form_results` | A form's answers added up (a questionnaire's responses or a sign-up form's leads): counts per option and "Other", number stats, the newest written answers, and an overview by week, day and language. |
+| `list_lead_form_reviews` | A form's saved AI reviews of its answers, newest first, each with its date. |
+| `review_lead_form` | Have the AI review a form's answers; the review is saved with its date. |
+| `delete_lead_form_review` | Delete one saved AI review: asks first. |
 | `delete_lead_form_response` | Delete one questionnaire response for good: asks first. |
 | `list_lead_files` | Files people attached through a form, for one person or one form. |
 | `delete_lead_file` | Delete one of those files for good: asks first. |

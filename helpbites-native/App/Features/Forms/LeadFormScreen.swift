@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// One lead form (web: projects/[id]/forms/[formId].vue): its kind, fields, words and
-/// look with a live preview beside it (in a sheet on iPhone), what happens after
-/// someone signs up or answers, how to put it on a site or in an app, and the latest
-/// leads, or a questionnaire's responses. Edits save together and take effect at once.
+/// One lead form (web: projects/[id]/forms/[formId].vue), in two views. Edit: its kind, fields,
+/// words and look with a live preview beside it (in a sheet on iPhone), what happens after
+/// someone signs up or answers, and how to put it on a site or in an app; edits save together
+/// and take effect at once. Results: what the answers add up to, AI reviews, and the
+/// responses or leads (LeadFormResults.swift).
 struct LeadFormScreen: View {
   let projectId: String
   let formId: String
@@ -15,7 +16,8 @@ struct LeadFormScreen: View {
   @State private var draft: LeadFormDraft?
   @State private var templates: [MarketingTemplate] = []
   @State private var sequences: [EmailSequence] = []
-  @State private var leads: [Contact] = []
+  /// edit or results.
+  @State private var view = "edit"
   @State private var loading = true
   @State private var error = ""
   /// save or delete while that request runs.
@@ -31,7 +33,19 @@ struct LeadFormScreen: View {
   var body: some View {
     Group {
       if let form, let draft = Binding($draft) {
-        editor(form, draft)
+        VStack(spacing: 0) {
+          Picker("View", selection: $view.animation(.snappy)) {
+            Label("Edit", systemImage: "pencil").tag("edit")
+            Label("Results", systemImage: "chart.bar.xaxis").tag("results")
+          }
+          .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360).padding(.horizontal, 20).padding(.vertical, 10)
+          Rectangle().fill(Theme.border).frame(height: Hairline.width)
+          if view == "results" {
+            LeadFormResultsView(projectId: projectId, form: form, dirty: dirty).transition(.opacity)
+          } else {
+            editor(form, draft).transition(.opacity)
+          }
+        }
       } else if loading {
         SkeletonRows(count: 4).frame(maxHeight: .infinity, alignment: .top)
       } else {
@@ -69,14 +83,17 @@ struct LeadFormScreen: View {
         Button(role: .destructive) { deleting = true } label: { Label("Delete form", systemImage: "trash") }.disabled(busy != "")
       } label: { Label("More", systemImage: "ellipsis.circle") }
     }
-    if !wide {
+    if !wide && view == "edit" {
       ToolbarItem(placement: .primaryAction) {
         Button { previewing = true } label: { Label("Preview", systemImage: "eye") }
       }
     }
-    ToolbarItem(placement: .primaryAction) {
-      Button { Task { await save() } } label: { Text(busy == "save" ? "Saving…" : "Save") }
-        .keyboardShortcut("s", modifiers: .command).disabled(!dirty || busy != "")
+    // In Results it shows only while edits wait, so they are never lost from sight.
+    if view == "edit" || dirty {
+      ToolbarItem(placement: .primaryAction) {
+        Button { Task { await save() } } label: { Text(busy == "save" ? "Saving…" : "Save") }
+          .keyboardShortcut("s", modifiers: .command).disabled(!dirty || busy != "")
+      }
     }
   }
 
@@ -210,44 +227,6 @@ struct LeadFormScreen: View {
         if dirty { Text("Save your changes first: the snippet uses the saved form.").font(.lnCaption).foregroundStyle(Theme.warning) }
         CodeBlock(code: snippet(install))
       }
-
-      if survey {
-        LegalPanel("Responses") {
-          if form.isSurvey {
-            Text(responseCount(form.stats.responses ?? 0)).font(.lnRow).foregroundStyle(Theme.textHighlighted).monospacedDigit()
-            NavigationLink { LeadFormResponsesScreen(projectId: projectId, form: form) } label: {
-              Label("Results and responses", systemImage: "chart.bar.xaxis")
-            }
-            .buttonStyle(.lnSecondaryCompact)
-          } else {
-            Text("Save to make this a questionnaire; its responses show here.").font(.lnMeta).foregroundStyle(Theme.textMuted)
-          }
-          Text("A tally per question, every response newest first, and a CSV of them all.").font(.lnCaption).foregroundStyle(Theme.textMuted)
-        }
-        .transition(.opacity)
-      } else {
-        LegalPanel("Latest leads") {
-          if leads.isEmpty { Text("Nobody has signed up yet.").font(.lnMeta).foregroundStyle(Theme.textMuted) }
-          ForEach(leads) { contact in
-            let status = SubscriptionStatus.of(contact.subscription)
-            HStack(spacing: 8) {
-              Text(contact.displayName).font(.lnRow).foregroundStyle(Theme.textHighlighted).lineLimit(1)
-              Spacer(minLength: 8)
-              Tag(text: status.label, tint: status.tint)
-              Text(DateText.short(contact.createdAt)).font(.lnCaption).foregroundStyle(Theme.textMuted)
-            }
-          }
-          Text("They are contacts like everyone else: filter People by this form's segment to see them all.").font(.lnCaption).foregroundStyle(Theme.textMuted)
-        }
-        .transition(.opacity)
-      }
-
-      if form.fields.contains(where: { $0.type == "file" }) {
-        LegalPanel("Files sent") {
-          LeadFileRows(projectId: projectId, formId: formId, fields: form.fields)
-          Text("Kept privately: only your team can download them. Erasing a person deletes their files.").font(.lnCaption).foregroundStyle(Theme.textMuted)
-        }
-      }
     }
     .animation(.snappy, value: draft.wrappedValue.kind)
     .animation(.snappy, value: draft.wrappedValue.fields.map(\.id))
@@ -322,6 +301,9 @@ struct LeadFormScreen: View {
   ]
 
   private var base: String { session.endpoint.trimmingCharacters(in: CharacterSet(charactersIn: "/")) }
+  private static func otherInput(_ key: String, _ indent: String) -> String {
+    "\(indent)<input type=\"text\" name=\"\(key)\" placeholder=\"\(String(localized: "Other: type your answer"))\">"
+  }
   /// A file input's `accept` for each kind (`LEAD_FILE_EXTENSIONS`).
   private static let accept = [
     "images": ".png,.jpg,.jpeg,.gif,.webp",
@@ -344,9 +326,10 @@ struct LeadFormScreen: View {
         case "file": return "  <input type=\"file\" name=\"\(f.key)\" accept=\"\(Self.accept[f.accept] ?? Self.accept["any"]!)\"\(required)>"
         case "checkbox": return "  <label><input type=\"checkbox\" name=\"\(f.key)\"\(required)> \(f.label)</label>"
         case "textarea": return "  <textarea name=\"\(f.key)\" placeholder=\"\(hint)\"\(required)></textarea>"
-        case "select": return "  <select name=\"\(f.key)\"\(required)>\n    <option value=\"\">\(f.label)</option>\n" + f.options.map { "    <option>\($0)</option>" }.joined(separator: "\n") + "\n  </select>"
+        // "Other" is one more box under the field's name: the server keeps what is typed there in place of an option.
+        case "select": return "  <select name=\"\(f.key)\"\(f.other ? "" : required)>\n    <option value=\"\">\(f.label)</option>\n" + f.options.map { "    <option>\($0)</option>" }.joined(separator: "\n") + "\n  </select>" + (f.other ? "\n" + Self.otherInput(f.key, "  ") : "")
         // Several boxes under one name: the form sends it once per ticked option.
-        case "multiselect": return "  <fieldset>\n    <legend>\(f.label)</legend>\n" + f.options.map { "    <label><input type=\"checkbox\" name=\"\(f.key)\" value=\"\($0)\"> \($0)</label>" }.joined(separator: "\n") + "\n  </fieldset>"
+        case "multiselect": return "  <fieldset>\n    <legend>\(f.label)</legend>\n" + f.options.map { "    <label><input type=\"checkbox\" name=\"\(f.key)\" value=\"\($0)\"> \($0)</label>" }.joined(separator: "\n") + (f.other ? "\n" + Self.otherInput(f.key, "    ") : "") + "\n  </fieldset>"
         default: return "  <input type=\"\(["email": "email", "number": "number", "url": "url", "phone": "tel"][f.type] ?? "text")\" name=\"\(f.key)\" placeholder=\"\(hint)\"\(required)>"
         }
       }
@@ -411,7 +394,6 @@ struct LeadFormScreen: View {
     templates = await MarketingTemplate.load(projectId, session: session)
     struct Sequences: Decodable, Sendable { let sequences: [EmailSequence] }
     if let list: Sequences = try? await session.get("/v1/sequences", query: ["project": projectId]) { sequences = list.sequences }
-    if let page: ContactPage = try? await session.get("/v1/contacts", query: ["project": projectId, "leadForm": formId, "limit": "10"]) { leads = page.contacts }
   }
 
   private func save() async {
@@ -485,6 +467,23 @@ private struct LeadFieldCard: View {
             set: { field.options = Array($0.split(separator: ",").map { String($0.trimmingCharacters(in: .whitespaces).prefix(LeadFormLimits.option)) }.filter { !$0.isEmpty }.prefix(LeadFormLimits.options)) }
           ))
           .textFieldStyle(.linear)
+        }
+        Toggle(isOn: $field.other) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Other answer").font(.lnRow).foregroundStyle(Theme.text)
+            Text("Adds an “Other” choice where people type their own answer.").font(.lnCaption).foregroundStyle(Theme.textMuted)
+          }
+        }
+        .toggleStyle(.switch).tint(Theme.accent)
+      }
+      if field.type == "multiselect" {
+        // Up to every choice there is ("Other" included); 0 is no limit.
+        let most = min(LeadFormLimits.options, field.options.count + (field.other ? 1 : 0))
+        Stepper(value: Binding(get: { min(field.maxChoices, most) }, set: { field.maxChoices = $0 }), in: 0...max(most, 0)) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: field.maxChoices == 0 ? String(localized: "Most choices: no limit") : String(localized: "Most choices: \(field.maxChoices)")).font(.lnRow).foregroundStyle(Theme.text).monospacedDigit()
+            Text(verbatim: field.maxChoices == 0 ? String(localized: "0: no limit.") : String(localized: "People can pick up to \(field.maxChoices).")).font(.lnCaption).foregroundStyle(Theme.textMuted)
+          }
         }
       }
       if field.type == "file" {
@@ -562,9 +561,9 @@ struct LeadFormPreview: View {
                 Label(field.label, systemImage: "square").font(.callout).foregroundStyle(Theme.text)
               } else if field.type == "multiselect" {
                 VStack(alignment: .leading, spacing: 6) {
-                  Text(field.label + (field.required ? "" : String(localized: " (optional)"))).font(.caption.weight(.medium)).foregroundStyle(Theme.textToned)
+                  Text(field.label + (field.required ? "" : String(localized: " (optional)")) + (field.maxChoices > 0 ? " · " + String(localized: "Pick up to \(field.maxChoices)") : "")).font(.caption.weight(.medium)).foregroundStyle(Theme.textToned)
                   FlowLayout(spacing: 6) {
-                    ForEach(field.options, id: \.self) { option in
+                    ForEach(field.options + (field.other ? [String(localized: "Other")] : []), id: \.self) { option in
                       Text(option).font(.callout).foregroundStyle(Theme.text).padding(.horizontal, 12).padding(.vertical, 6)
                         .overlay(Capsule().strokeBorder(Theme.border))
                     }
