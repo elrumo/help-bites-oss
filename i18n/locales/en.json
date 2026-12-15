@@ -2601,6 +2601,7 @@
     "remove": "Remove {name}",
     "tooLarge": "{name} is larger than {limit}.",
     "dropHint": "Drop or paste images, files and videos here.",
+    "dropToAttach": "Drop to attach",
     "download": "Download",
     "viewerDescription": "Preview of the attachment.",
     "uploadError": "Could not upload that file.",

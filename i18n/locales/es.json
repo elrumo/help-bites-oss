@@ -2412,6 +2412,7 @@
     "remove": "Quitar {name}",
     "tooLarge": "{name} supera {limit}.",
     "dropHint": "Arrastra o pega aquí imágenes, archivos y vídeos.",
+    "dropToAttach": "Suelta para adjuntar",
     "download": "Descargar",
     "viewerDescription": "Vista previa del adjunto.",
     "uploadError": "No se pudo subir ese archivo.",

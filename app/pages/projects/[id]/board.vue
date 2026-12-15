@@ -310,7 +310,7 @@
 
           <!-- Attachments -->
           <section class="space-y-2">
-            <AttachmentsField v-model="draft.attachments" :project-id="id" @update:model-value="current && patch({ attachments: draft.attachments })" />
+            <AttachmentsField v-model="draft.attachments" :project-id="id" panel @update:model-value="current && patch({ attachments: draft.attachments })" />
           </section>
 
           <!-- A new item can already take feedback: it is linked once the item exists -->

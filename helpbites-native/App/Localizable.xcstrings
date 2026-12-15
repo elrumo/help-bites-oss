@@ -26862,36 +26862,36 @@
         }
       }
     },
-    "Attaching the image…" : {
+    "Attaching…" : {
       "localizations" : {
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adjuntant la imatge…"
+            "value" : "Adjuntant…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adjuntando la imagen…"
+            "value" : "Adjuntando…"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画像を添付しています…"
+            "value" : "添付しています…"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이미지 첨부 중…"
+            "value" : "첨부 중…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在附加图片…"
+            "value" : "正在附加…"
           }
         }
       }

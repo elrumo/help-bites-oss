@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// One item, as the web's slide-over edits it: title and internal description,
 /// status, priority, assignee, target date and labels, whether it goes on the
@@ -23,8 +24,11 @@ struct BoardItemEditor: View {
   @State private var newPosts: [FeedbackPost] = []
   @State private var saving = false
   @State private var justSaved = false
-  /// Images pasted into the description that are still uploading, and whether one has just been added to the list further down.
+  /// Images pasted into the description, or files dropped on the editor, that are still uploading, and whether one has just been
+  /// added to the list further down.
   @State private var pasting = 0
+  /// A file is being dragged over the editor.
+  @State private var dropping = false
   /// Files uploading from the Images and files section: each starts as it is added, and Save waits for them.
   @State private var uploadingFiles = 0
   @State private var pasted = false
@@ -118,6 +122,12 @@ struct BoardItemEditor: View {
         }
       }
       .scrollDismissesKeyboard(.interactively)
+      // A file dropped anywhere on the editor (from Finder, Files or Photos) is attached, as a pasted image is.
+      .dropDestination(for: DroppedFile.self) { files, _ in
+        Task { for file in files { await attach(file.data, filename: file.name) } }
+        return !files.isEmpty
+      } isTargeted: { dropping = $0 }
+      .overlay { if dropping { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accent, lineWidth: 2).background(Theme.accent.opacity(0.08)).allowsHitTesting(false) } }
       .panelScreen(title)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
@@ -231,7 +241,7 @@ struct BoardItemEditor: View {
     }
     LabeledField(label: "Description", hint: "Markdown. Internal: the roadmap never shows it.") {
       VStack(alignment: .leading, spacing: 6) {
-        LinearTextEditor(text: $draft.description, minHeight: 120, onPasteImage: { data in Task { await attachPasted(data) } }, markdown: true)
+        LinearTextEditor(text: $draft.description, minHeight: 120, onPasteImage: { data in Task { await attach(data, filename: "Pasted image.png") } }, markdown: true)
         pasteStatus
       }
     }
@@ -258,7 +268,7 @@ struct BoardItemEditor: View {
     if pasting > 0 {
       HStack(spacing: 6) {
         ProgressView().controlSize(.small)
-        Text("Attaching the image…")
+        Text("Attaching…")
       }
       .font(.lnCaption).foregroundStyle(Theme.textMuted)
     } else if pasted {
@@ -266,9 +276,9 @@ struct BoardItemEditor: View {
     }
   }
 
-  /// An image pasted into the description is uploaded and attached to the item, as a picked photo is: it is saved with the item,
-  /// and the text stays as it was.
-  private func attachPasted(_ data: Data) async {
+  /// An image pasted into the description, or a file dropped on the editor, is uploaded and attached to the item, as a picked
+  /// photo is: it is saved with the item, and the text stays as it was.
+  private func attach(_ data: Data, filename: String) async {
     guard draft.attachments.count + pasting < ItemAttachment.maxCount else {
       error = String(localized: "An item holds up to \(ItemAttachment.maxCount) images and files.")
       return
@@ -276,7 +286,7 @@ struct BoardItemEditor: View {
     pasting += 1
     let file: ItemAttachment
     do {
-      file = try await ItemAttachment.upload(data, filename: "Pasted image.png", session: store.session, projectId: store.projectId, keepOffline: true)
+      file = try await ItemAttachment.upload(data, filename: filename, session: store.session, projectId: store.projectId, keepOffline: true)
     } catch {
       pasting -= 1
       self.error = error.localizedDescription
@@ -1390,4 +1400,14 @@ struct BoardItemPicker: View {
 
 private extension String {
   var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+/// A file dropped on the editor, read with its name. Folders are not data, so they are not taken.
+private struct DroppedFile: Transferable {
+  let data: Data
+  let name: String
+
+  static var transferRepresentation: some TransferRepresentation {
+    FileRepresentation(importedContentType: .data) { DroppedFile(data: try Data(contentsOf: $0.file), name: $0.file.lastPathComponent) }
+  }
 }
