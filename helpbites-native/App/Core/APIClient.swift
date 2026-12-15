@@ -170,12 +170,20 @@ actor APIClient {
       Connectivity.report(answered: false)
       throw APIError.transport(error)
     }
+    let http = response as? HTTPURLResponse
+    let failed = http.map { !(200..<300).contains($0.statusCode) } ?? false
+    let error = failed ? try? JSONDecoder().decode(ErrorBody.self, from: data) : nil
+    // A 502, 503 or 504 without the server's own error is the proxy in front saying HelpBites did not answer (down, or
+    // restarting for a deploy): no answer, as with no network, so what was sent waits in the outbox and goes up later.
+    if let http, [502, 503, 504].contains(http.statusCode), error?.statusMessage == nil, error?.message == nil {
+      Connectivity.report(answered: false)
+      throw APIError.transport(URLError(.cannotConnectToHost))
+    }
     Connectivity.report(answered: true)
-    guard let http = response as? HTTPURLResponse else { throw APIError.server(String(localized: "Invalid server response.")) }
+    guard let http else { throw APIError.server(String(localized: "Invalid server response.")) }
     guard (200..<300).contains(http.statusCode) else {
       if http.statusCode == 401 { throw APIError.unauthorized }
       if http.statusCode == 429 { throw APIError.server(String(localized: "Too many attempts. Wait a moment and try again.")) }
-      let error = try? JSONDecoder().decode(ErrorBody.self, from: data)
       throw APIError.server(error?.statusMessage ?? error?.message ?? error?.error ?? String(localized: "Request failed (\(http.statusCode))."))
     }
     return data

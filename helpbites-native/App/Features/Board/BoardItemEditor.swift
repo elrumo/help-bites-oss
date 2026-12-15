@@ -37,6 +37,9 @@ struct BoardItemEditor: View {
   @State private var confirmDelete = false
   @State private var pickingMerge = false
   @State private var mergeTarget: BoardItem?
+  /// The project picked under "Move to project", waiting for the confirmation; then, with its new number, where it went.
+  @State private var moveTarget: Project?
+  @State private var moved: BoardProjectMove?
   @State private var error = ""
   @State private var commentsExpanded = false
   @State private var commentsLoading = false
@@ -76,9 +79,6 @@ struct BoardItemEditor: View {
     _draft = State(initialValue: restored ?? opened)
     _baseline = State(initialValue: itemId == nil ? nil : opened)
   }
-
-  /// A new item, or one waiting to upload: a file attached without a connection waits on the device with it.
-  private var keepsFilesOffline: Bool { itemId.map(PendingItem.isLocal) ?? true }
 
   private var current: BoardItem? { itemId.flatMap { store.item($0) } }
 
@@ -181,6 +181,18 @@ struct BoardItemEditor: View {
       } message: { target in
         Text("\(target.title) takes this item's posts, conversations, labels and files. This one is closed and taken off the roadmap, not deleted.")
       }
+      .confirmationDialog("Move to another project?", isPresented: Binding(get: { moveTarget != nil }, set: { if !$0 { moveTarget = nil } }), titleVisibility: .visible, presenting: moveTarget) { target in
+        Button("Move to \(target.name)", role: .destructive) { Task { await moveItem(to: target) } }
+      } message: { _ in
+        Text("It gets a new number there. Its epic, release and links to this project's feedback, conversations and items are dropped.")
+      }
+      // Where it went; either button closes the editor, and the board lets go of the item.
+      .alert("Item moved", isPresented: Binding(get: { moved != nil }, set: { if !$0 { leaveMoved() } }), presenting: moved) { moved in
+        Button("Open \(moved.project.name)") { workspace.go(.project(moved.project.id, .board)) }
+        Button("OK", role: .cancel) {}
+      } message: { moved in
+        Text(BoardFormat.movedLine(moved))
+      }
       .sheet(isPresented: $pickingItem) {
         BoardItemPicker(store: store, exclude: Set((itemId.map { [$0] } ?? []) + (current?.relatedItemIds ?? []))) { other in
           Task { await setLink("item", other.id, true) }
@@ -197,6 +209,7 @@ struct BoardItemEditor: View {
       pendingNotice(current)
     } else if let current {
       meta(current, config)
+      if store.outbox.edits[current.id] != nil { waitingEditNotice(current.id) }
     } else {
       Text("Private until you put it on the roadmap").font(.lnMeta).foregroundStyle(Theme.textMuted)
     }
@@ -236,7 +249,7 @@ struct BoardItemEditor: View {
       TextField("", text: Binding(get: { draft.estimate ?? "" }, set: { draft.estimate = $0 })).textFieldStyle(.linear).inputHints(.decimalPad)
     }
     labelPicker(config)
-    AttachmentsSection(attachments: $draft.attachments, session: store.session, projectId: store.projectId, keepOffline: keepsFilesOffline, busy: $uploadingFiles, onMarkedUp: itemId == nil ? nil : { Task { await save() } })
+    AttachmentsSection(attachments: $draft.attachments, session: store.session, projectId: store.projectId, keepOffline: true, busy: $uploadingFiles, onMarkedUp: itemId == nil ? nil : { Task { await save() } })
     roadmap(config)
   }
 
@@ -263,7 +276,7 @@ struct BoardItemEditor: View {
     pasting += 1
     let file: ItemAttachment
     do {
-      file = try await ItemAttachment.upload(data, filename: "Pasted image.png", session: store.session, projectId: store.projectId, keepOffline: keepsFilesOffline)
+      file = try await ItemAttachment.upload(data, filename: "Pasted image.png", session: store.session, projectId: store.projectId, keepOffline: true)
     } catch {
       pasting -= 1
       self.error = error.localizedDescription
@@ -505,6 +518,33 @@ struct BoardItemEditor: View {
     .foregroundStyle(refusal == nil ? Theme.textMuted : Theme.error)
   }
 
+  /// An item on the server with changes kept on this device (made offline, files pasted among them), or refused and why;
+  /// refused ones can be dropped, bringing back the item as the server has it.
+  private func waitingEditNotice(_ id: String) -> some View {
+    let refusal = store.outbox.editError(id)
+    return VStack(alignment: .leading, spacing: 6) {
+      Label {
+        if let refusal { Text("Changes not uploaded: \(refusal) Change it and save to try again.") }
+        else { Text("Changes saved on this device. They upload by themselves when HelpBites can reach the server again.") }
+      } icon: {
+        Image(systemName: refusal == nil ? "icloud.and.arrow.up" : "exclamationmark.icloud")
+      }
+      if refusal != nil {
+        Button("Discard these changes") { Task { await discardWaitingEdit(id) } }.buttonStyle(.lnGhost)
+      }
+    }
+    .font(.lnMeta)
+    .foregroundStyle(refusal == nil ? Theme.textMuted : Theme.error)
+  }
+
+  private func discardWaitingEdit(_ id: String) async {
+    store.outbox.discardEdit(id)
+    try? await store.loadItems()
+    guard let current, let config = store.config else { return }
+    draft = BoardItemDraft(item: current, defaultStatus: config.defaultStatusKey)
+    baseline = draft
+  }
+
   /// Links, comments and history wait until the item is on the server; it can be deleted before it gets there.
   private var pendingFooter: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -626,6 +666,8 @@ struct BoardItemEditor: View {
       }
 
       Button { pickingMerge = true } label: { Label("Merge into another item", systemImage: "arrow.triangle.merge") }.buttonStyle(GhostButtonStyle(tint: Theme.textMuted))
+      BoardMoveProjectMenu(item: item, store: store) { moveTarget = $0 }
+        .menuStyle(.button).buttonStyle(GhostButtonStyle(tint: Theme.textMuted)).fixedSize()
       Button { confirmDelete = true } label: { Label("Delete item", systemImage: "trash") }.buttonStyle(GhostButtonStyle(tint: Theme.error))
     }
   }
@@ -874,6 +916,8 @@ struct BoardItemEditor: View {
     case "completedAt": String(localized: "Completed")
     case "errorRefs": String(localized: "Linked errors")
     case "errorKeys": String(localized: "Error references")
+    case "project": String(localized: "Project")
+    case "number": String(localized: "Number")
     default: field
     }
   }
@@ -1124,6 +1168,23 @@ struct BoardItemEditor: View {
     } catch {
       self.error = error.localizedDescription
     }
+  }
+
+  /// The server answers with the new number; the item stays in the editor until the alert saying where it went is closed.
+  private func moveItem(to target: Project) async {
+    guard let itemId else { return }
+    do {
+      moved = BoardProjectMove(itemId: itemId, project: target, number: try await store.moveToProject(itemId, target))
+    } catch {
+      self.error = error.localizedDescription
+    }
+  }
+
+  private func leaveMoved() {
+    guard let itemId = moved?.itemId else { return }
+    moved = nil
+    dismiss()
+    Task { await store.forgetMoved(itemId) }
   }
 
   private func deleteItem() async {

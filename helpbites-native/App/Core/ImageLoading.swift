@@ -28,11 +28,18 @@ import SwiftUI
 
   func cached(_ url: URL) -> PlatformImage? { cache.object(forKey: url as NSURL) }
 
+  /// An image whose bytes are already here (one just uploaded) stands in for its address.
+  func keep(_ data: Data, for url: URL) {
+    if let image = Self.decode(data) { cache.setObject(image, forKey: url as NSURL) }
+  }
+
   func image(for url: URL) async -> PlatformImage? {
     if let image = cached(url) { return image }
     if let task = inFlight[url] { return await task.value }
     let session = session
     let task = Task<PlatformImage?, Never> {
+      // A file on this device (an attachment waiting to upload) is read as it is.
+      if url.isFileURL { return await Task.detached(priority: .userInitiated) { (try? Data(contentsOf: url)).flatMap(ImageCache.decode) }.value }
       guard let (data, response) = try? await session.data(from: url), (response as? HTTPURLResponse)?.statusCode ?? 200 < 300 else { return nil }
       // Decoded here, off the main thread: a lazily decoded image decodes on its first draw, mid-scroll.
       return await Task.detached(priority: .userInitiated) { ImageCache.decode(data) }.value

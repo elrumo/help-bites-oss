@@ -634,7 +634,13 @@
     "pillVideos": "{count} vídeo | {count} vídeos",
     "pillRelated": "{count} elemento relacionado | {count} elementos relacionados",
     "pillError": "Creado desde un error",
-    "saveLists": "Guardar estados y etiquetas"
+    "saveLists": "Guardar estados y etiquetas",
+    "moveToProject": "Mover a proyecto…",
+    "clickAgainMove": "Vuelve a hacer clic para mover a {project}",
+    "moveHint": "Allí recibe un número nuevo. Se quitan su épica, su versión y sus vínculos con el feedback, las conversaciones y los elementos de este proyecto.",
+    "moveError": "No se pudo mover",
+    "movedTo": "Movido a {project} como #{number}",
+    "openMoved": "Abrir"
   },
   "style": {
     "useProject": "Usar el estilo del proyecto",

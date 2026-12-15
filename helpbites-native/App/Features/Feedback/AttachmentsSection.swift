@@ -23,8 +23,8 @@ struct ItemAttachment: Codable, Equatable, Sendable, Hashable {
   static let blockedExtensions: Set<String> = ["exe", "dll", "msi", "bat", "cmd", "com", "scr", "pif", "cpl", "lnk", "vbs", "vbe", "jse", "wsf", "wsh", "ps1", "msc", "reg", "hta", "jar", "sh", "command", "app", "apk", "dmg", "pkg"]
 
   /// Uploads one file to `POST /v1/feedback/attachments` for the caller to add to its list. A file over the limit is not sent.
-  /// Whatever fails throws a line fit to show, with the file's name in it. With `keepOffline` (a planning item not on the
-  /// server yet), no answer from the server keeps the file on this device instead, and it goes up with the item.
+  /// Whatever fails throws a line fit to show, with the file's name in it. With `keepOffline` (a planning item, whose
+  /// saves wait in the outbox), no answer from the server keeps the file on this device instead, and it goes up with the item.
   @MainActor static func upload(_ data: Data, filename: String, session: SessionStore, projectId: String, keepOffline: Bool = false) async throws -> ItemAttachment {
     let ext = (filename as NSString).pathExtension.lowercased()
     if ["mp4", "mov"].contains(ext) {
@@ -39,7 +39,10 @@ struct ItemAttachment: Codable, Equatable, Sendable, Hashable {
     }
     if keepOffline, Connectivity.shared.offline { return try keep() }
     do {
-      return try await session.upload("/v1/feedback/attachments?project=\(projectId)", file: data, filename: filename, mimeType: mime)
+      let file: ItemAttachment = try await session.upload("/v1/feedback/attachments?project=\(projectId)", file: data, filename: filename, mimeType: mime)
+      // Its thumbnail from the bytes in hand, so it shows even before the file server answers.
+      if file.isImage, let url = URL(string: file.url) { ImageCache.shared.keep(data, for: url) }
+      return file
     } catch APIError.transport where keepOffline {
       return try keep()
     } catch {
@@ -56,7 +59,7 @@ struct AttachmentsSection: View {
   let projectId: String
   /// Only images (a changelog entry's); no files, and the picker takes images alone.
   var imagesOnly = false
-  /// A planning item not on the server yet: offline, files wait on the device with it.
+  /// A planning item: offline, files wait on the device with it (or with its edit) and go up when it does.
   var keepOffline = false
   /// How many files are uploading, for an editor whose Save waits for them.
   var busy: Binding<Int>?
@@ -99,6 +102,12 @@ struct AttachmentsSection: View {
               .buttonStyle(.plain).foregroundStyle(Theme.textMuted).accessibilityLabel("Remove \(file.name)")
           }
           .font(.lnMeta)
+          .contextMenu {
+            if file.isImage, let url = file.link {
+              Button { Task { if !(await Clipboard.copyImage(at: url)) { error = String(localized: "Could not copy that image.") } } } label: { Label("Copy image", systemImage: "doc.on.doc") }
+            }
+            Button(role: .destructive) { attachments.removeAll { $0.url == file.url } } label: { Label("Remove", systemImage: "trash") }
+          }
         }
         HStack(spacing: 8) {
           PhotosPicker(selection: $photos, maxSelectionCount: max(1, ItemAttachment.maxCount - attachments.count), matching: imagesOnly ? .images : .any(of: [.images, .videos]), preferredItemEncoding: .compatible) {

@@ -621,7 +621,13 @@
     "pillVideos": "{count} 个视频 | {count} 个视频",
     "pillRelated": "{count} 个相关条目 | {count} 个相关条目",
     "pillError": "由错误创建",
-    "saveLists": "保存状态和标签"
+    "saveLists": "保存状态和标签",
+    "moveToProject": "移动到项目…",
+    "clickAgainMove": "再次点击以移动到 {project}",
+    "moveHint": "它会在那里获得新编号。它的史诗、版本以及与本项目反馈、对话和条目的链接都会移除。",
+    "moveError": "无法移动",
+    "movedTo": "已移动到 {project}，编号 #{number}",
+    "openMoved": "打开"
   },
   "style": {
     "useProject": "使用项目样式",

@@ -301,6 +301,15 @@ export const MCP_TOOLS: readonly McpTool[] = [
     }
   },
   {
+    name: 'move_board_item', title: 'Move a board item to another project', destructive: true, method: 'POST', path: '/v1/admin/board-items/{id}/move',
+    description: 'Moves a card, or an epic with no cards, to `projectId`, another project of the workspace with planning on. It keeps its id, text, files, comments and history and gets that project\'s next number; it lands at the end of the same status (or that board\'s default status) and keeps only the labels that board has. Its epic, release, filed errors and links to this project\'s feedback posts, conversations and items are removed, and moving it back does not restore them. Confirm with the user first. Returns the item as it is now.',
+    params: {
+      id: id('item'),
+      project: { type: 'string', description: 'The project the item is in, needed when `id` is an item number.', in: 'query' },
+      projectId: { type: 'string', required: true, description: 'The project to move it to, from list_projects.' }
+    }
+  },
+  {
     name: 'list_board_item_history', title: 'Read a board item\'s edit history', readOnly: true, method: 'GET', path: '/v1/admin/board-items/{id}/history',
     description: 'The item\'s edit history, newest first: each change with the field values before and after, who made it, where it came from (web, native app, API or MCP) and when. Page with `offset`; the reply has `hasMore` and `nextOffset`.',
     params: {

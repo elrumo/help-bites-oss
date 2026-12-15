@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import WebKit
 #if canImport(UIKit)
@@ -49,6 +50,20 @@ enum Clipboard {
     UIPasteboard.general.string = string
     #endif
   }
+  /// The picture at `url` (on the server, or a file waiting on this device) onto the clipboard as itself, in its own
+  /// format, so any app pastes the image rather than its address. False when it could not be read.
+  static func copyImage(at url: URL) async -> Bool {
+    let data = url.isFileURL ? try? Data(contentsOf: url) : try? await URLSession.shared.data(from: url).0
+    guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source) as String? else { return false }
+    #if os(macOS)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setData(data, forType: NSPasteboard.PasteboardType(type))
+    #else
+    UIPasteboard.general.setData(data, forPasteboardType: type)
+    #endif
+    return true
+  }
+
   /// The image on the clipboard, as PNG bytes.
   static func pngImage() -> Data? {
     #if os(macOS)

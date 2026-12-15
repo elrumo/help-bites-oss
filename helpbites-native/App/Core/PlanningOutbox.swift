@@ -35,6 +35,21 @@ struct PendingItem: Codable, Identifiable, Sendable {
   }
 }
 
+/// An edit to an item already on the server that got no answer (offline, or the server down): the fields of
+/// `PATCH /v1/admin/board-items/:id`, with the files added meanwhile still on this device as `local:` attachments. One
+/// per item, later edits merged in; it goes up when the server answers again.
+struct PendingEdit: Codable, Sendable {
+  let itemId: String
+  /// The server and workspace it belongs to, as for a new item.
+  let endpoint: String
+  let workspaceId: String
+  let projectId: String
+  /// `.null` clears a field on the server, so it is kept.
+  var fields: [String: JSONValue]
+  /// Why the server refused it last time. It stays, and is tried again.
+  var error: String?
+}
+
 /// The outbox of new planning items, on disk so none is ever lost: an item is written here before it is sent and
 /// removed only once the server has answered with it, and the files it carries wait here too. One JSON file per
 /// item, so the share sheet can add one while the app sends another. In the App Group on iPhone and iPad (the share
@@ -72,6 +87,30 @@ enum PlanningOutbox {
   static func remove(_ entry: PendingItem, keepingFiles: Bool = false) {
     if !keepingFiles { localFiles(entry.fields).forEach { try? FileManager.default.removeItem(at: $0) } }
     try? FileManager.default.removeItem(at: entryURL(entry.id))
+  }
+
+  // MARK: Edits
+
+  /// `edits/<item id>.json`, apart from the new items.
+  private static var edits: URL { directory.appending(path: "edits", directoryHint: .isDirectory) }
+
+  static func save(_ edit: PendingEdit) throws {
+    try FileManager.default.createDirectory(at: edits, withIntermediateDirectories: true)
+    try JSONEncoder().encode(edit).write(to: edits.appending(path: "\(edit.itemId).json"), options: .atomic)
+  }
+
+  static func edit(_ itemId: String) -> PendingEdit? {
+    (try? Data(contentsOf: edits.appending(path: "\(itemId).json"))).flatMap { try? JSONDecoder().decode(PendingEdit.self, from: $0) }
+  }
+
+  static func allEdits() -> [PendingEdit] {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: edits.path)) ?? []
+    return names.filter { $0.hasSuffix(".json") }.compactMap { edit(String($0.dropLast(5))) }
+  }
+
+  /// The edit is on the server: it leaves the outbox (its files went up with it).
+  static func removeEdit(_ itemId: String) {
+    try? FileManager.default.removeItem(at: edits.appending(path: "\(itemId).json"))
   }
 
   // MARK: Files

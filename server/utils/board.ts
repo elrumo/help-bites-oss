@@ -4,6 +4,7 @@ import {
   BOARD_LINKS_MAX,
   ROADMAP_CATEGORIES,
   kindCanHave,
+  movedItemPlace,
   normalizeBoardConfig,
   overflowedDescription,
   readBoardItemInput,
@@ -415,7 +416,8 @@ async function readItemBody(project: ParseObject, agent: ParseObject, payload: u
   const files = values.attachments ?? current
   if (full && files.length >= ITEM_ATTACHMENTS_MAX) errors.push(`description is longer than ${FEEDBACK_BODY_MAX_LENGTH} characters, and the item has no room left to attach it as ${BOARD_DESCRIPTION_FILE}`)
   if (errors.length) badRequest(errors)
-  assertOwnAttachments(project, values.attachments)
+  // Files the item already has pass: one moved from another project keeps that project's.
+  assertOwnAttachments(project, values.attachments?.filter(file => !current.some(have => have.url === file.url)))
   // The byte order mark keeps a text that starts with `#!` from reading as a script.
   if (full) values.attachments = [...files, await storeItemFile({ filename: BOARD_DESCRIPTION_FILE, data: Buffer.from(`\uFEFF${full}`) }, project.id || '', `agent-${agent.id}`)]
   return values
@@ -625,6 +627,74 @@ export async function mergeBoardItem(project: ParseObject, agent: ParseObject, r
   const to = String(row.get('status') || '')
   if (to !== from) emitDomainEventLater(project, 'board.item.status_changed', { itemId: row.id, number: row.get('number') ?? null, ...eventActor(agent, source), from, to })
   return { item: row, into }
+}
+
+/**
+ * Move `row` to `target`, another project of the workspace with planning on. It keeps its id, text, files, comments and
+ * history (they go with it) and takes the next `#N` there, the end of the same status's column (the default status when
+ * that board lacks it) and the labels that board also has. What only means something in the old project is dropped:
+ * its epic, release, filed errors and links to that project's posts, conversations and items (both sides of a related
+ * link). An epic that still has cards stays where it is.
+ * ponytail: its files stay stored under the old project, so deleting that project deletes them; copy them if that bites.
+ */
+export async function moveBoardItem(project: ParseObject, target: ParseObject, agent: ParseObject, row: ParseObject, source: ClientSource = 'api'): Promise<ParseObject> {
+  if (target.id === project.id) badRequest(['The item is already in this project'])
+  const board = getBoardConfig(target)
+  if (!board.enabled) badRequest(['That project has planning turned off'])
+  const Parse = useParse()
+  const itemId = row.id || ''
+  if (kindOf(row) === 'epic' && await new Parse.Query('BoardItem').equalTo('project', project).equalTo('epicId', itemId).first(MASTER)) {
+    throw createError({ statusCode: 409, statusMessage: 'This epic still has cards. Move or take out its cards first.' })
+  }
+  const before = historySnapshot(row)
+  const number = row.get('number') ?? null
+  const conversations = stringList(row.get('conversationIds'))
+  const place = movedItemPlace(board, String(row.get('status') || ''), stringList(row.get('labels')))
+
+  row.set('project', target)
+  row.set('number', await allocateProjectNumber(target, 'boardItemSeq', 'BoardItem'))
+  row.set('status', place.status)
+  row.set('labels', place.labels)
+  // As a new item: the bottom of its column.
+  row.set('rank', Date.now())
+  for (const field of ['feedbackPostIds', 'conversationIds', 'relatedItemIds'] as const) row.set(field, [])
+  for (const field of ['epicId', 'releaseId', 'errorRefs', 'errorKeys'] as const) row.unset(field)
+  const { completedAt } = statusTransition(board, '', place.status, row.get('completedAt') as Date | undefined, new Date())
+  if (completedAt) row.set('completedAt', completedAt)
+  markBoardItem(row, agent, source)
+  await row.save(null, MASTER)
+
+  // Its comments and history go with it; the history keeps the number it had then.
+  const follow = (rows: ParseObject[]) => {
+    for (const other of rows) other.set('project', target)
+    return Parse.Object.saveAll(rows, MASTER)
+  }
+  await eachBatch(() => new Parse.Query('BoardItemComment').equalTo('project', project).equalTo('item', row), follow, { keys: ['project'] })
+  await eachBatch(() => new Parse.Query('BoardItemHistory').equalTo('project', project).equalTo('itemId', itemId), follow, { keys: ['project'] })
+  await eachBatch(() => new Parse.Query('BoardItem').equalTo('project', project).equalTo('relatedItemIds', itemId), (others) => {
+    for (const other of others) other.remove('relatedItemIds', itemId)
+    return Parse.Object.saveAll(others, MASTER)
+  }, { keys: ['relatedItemIds'] })
+  for (const id of conversations) {
+    const conversation = await getConversation(id).catch(() => null)
+    if (!conversation || pointerId(conversation.get('project')) !== project.id) continue
+    await appendEvent(conversation, { type: 'board.unlinked', itemId, number, title: String(row.get('title') || '') }, agent)
+  }
+
+  const projectName = (p: ParseObject) => String(p.get('name') || p.id)
+  await recordBoardItemHistory(target, row, agent, source, 'updated', [
+    { field: 'project', from: projectName(project), to: projectName(target) },
+    { field: 'number', from: number, to: row.get('number') },
+    ...historyChanges(before, row)
+  ])
+  // The old project's webhooks hear it left; the new one's hear it arrive.
+  const actor = eventActor(agent, source)
+  emitDomainEventLater(project, 'board.item.updated', { itemId, number, ...actor, changes: [{ field: 'project', from: project.id, to: target.id }] })
+  emitDomainEventLater(target, 'board.item.created', {
+    itemId, number: row.get('number') ?? null, ...actor, movedFrom: { projectId: project.id, number },
+    status: row.get('status'), kind: kindOf(row), priority: row.get('priority') || '', assigneeId: pointerId(row.get('assignee')), labels: stringList(row.get('labels'))
+  })
+  return row
 }
 
 export async function deleteBoardItem(row: ParseObject): Promise<void> {

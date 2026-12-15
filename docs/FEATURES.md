@@ -351,7 +351,7 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
   A sheet closed without sending (a swipe, Cancel with *Save Draft*) opens with its text and files the next time,
   with *Start over* to keep only what was just shared. [FEEDBACK.md](FEEDBACK.md#from-the-ios-share-sheet)
 - **Markdown tools and image markup** (iPhone and iPad). The description fields have Undo and Redo and format buttons
-  above the keyboard, and selected text gets a Format menu (bold, italic, strikethrough, code, link, heading, lists,
+  above the keyboard (a floating Liquid Glass bar on iOS 26 and later), and selected text gets a Format menu (bold, italic, strikethrough, code, link, heading, lists,
   checklist, quote), in the app and the share sheet. A label typed offline waits with its new item and joins the
   board's labels when the item goes up, and unsent text in the new-label field comes back with a draft. An image on an
   item can be drawn on by tapping it: a PencilKit canvas with the system tool picker on iPhone and iPad (the editor and
@@ -366,14 +366,24 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
 - **Merge into another item.** An item's editor has **Merge into…** for a duplicate (same kind: card into card, epic into
   epic): the target takes its posts, conversations, labels, files and an epic's cards, and the duplicate is closed and
   taken off the roadmap, not deleted. Panel, native app, API and MCP. [FEEDBACK.md](FEEDBACK.md#the-api)
+- **Move to another project.** *Move to project…* moves an item (a card, or an epic with no cards) to another project of
+  the workspace with Planning on: it keeps its text, files, comments and history, gets a new number there and the same
+  status (or that board's default) and the labels that board has; its epic, release and links to the old project are
+  dropped. Panel (item editor), native app (editor and a card's menu), API and MCP.
+  [FEEDBACK.md](FEEDBACK.md#planning--roadmap)
 - **Large files without base64.** An assistant or script asks for a 15-minute upload URL and `curl -T`s a local file to it
   as raw bytes (`create_attachment_upload` over MCP), next to multipart and public-URL uploads.
   [FEEDBACK.md](FEEDBACK.md#images-files-and-videos)
 - **Planning offline** (native app). Every board opens without a connection as it was last loaded. New items, from the
   app or the share sheet, with their images and videos, wait on the device marked *Waiting to upload* and go up by
   themselves once the server can be reached; none is lost to a dropped connection or a closed app, and a retried upload
-  never makes a second item (`clientId` on `POST /v1/admin/board-items`). Offline, Apple Intelligence on the device
-  writes the title and, from its AI button, the public description. [FEEDBACK.md](FEEDBACK.md#offline-in-the-native-app)
+  never makes a second item (`clientId` on `POST /v1/admin/board-items`). Changes to existing items, with images and
+  files pasted or picked offline, wait the same way and go up after them. A proxy's 502, 503 or 504 (the server
+  restarting) counts as no answer, in the app and the share sheet. On iPhone and iPad what waits also goes up in a
+  background refresh. Offline, or when the server's AI fails, Apple Intelligence on the device writes the title and,
+  from its AI button, the public description. [FEEDBACK.md](FEEDBACK.md#offline-in-the-native-app)
+- **Copy image** (native app). Touch and hold an image in an item's *Images and files*, or in its full-screen view, to
+  copy the picture itself to the clipboard. [FEEDBACK.md](FEEDBACK.md#images-files-and-videos)
 - **Links.** Connect an item to up to 50 feedback posts, 50 conversations and 50 other items
   (related items link both ways). Votes add up across the linked posts. Search feedback to attach it to an item
   (or while creating one); right-click a post, or use its Planning button, to
@@ -824,7 +834,7 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
   planning board is read ahead so it opens offline even if you never visited it. New planning items made offline (in the
   app or the share sheet) wait on the device and upload by themselves; see Planning offline above.
 - **Share sheet.** *Add to Planning* in the system share sheet (iPhone and iPad): a screenshot, photo, link or text
-  becomes a planning item without opening the app.
+  becomes a planning item without opening the app. Its project menu shows each project's icon.
 - **Push notifications.** A new customer message can notify the device. This needs
   Apple push (APNs) credentials on the server.
 - **Keyboard shortcuts** on iPad and Mac, and a ⌘K palette that also searches
@@ -952,9 +962,10 @@ it is not part of this repository; a self-hosted server's `/` goes straight to t
 - **Share sheet.** *Add to Planning* is an iPhone and iPad share extension only: the Mac app has none, and the web
   panel has no equivalent (a browser has no share sheet; use *New item* or the API).
   [FEEDBACK.md](FEEDBACK.md#from-the-ios-share-sheet)
-- **Offline.** Only the native app works offline, and offline it only creates planning items (and changes them before
-  they upload): editing an existing item, comments and every other write still need the server. The app uploads what
-  waits while it is open, not in the background. The web panel has no offline mode. Apple Intelligence titles and public
+- **Offline.** Only the native app works offline, and offline it only creates and changes planning items (new or
+  existing, files included): comments, links, merging, moving and every other write still need the server. In the
+  background it uploads what waits only when iOS grants a background refresh; the Mac app uploads while open. The web
+  panel has no offline mode. Apple Intelligence titles and public
   descriptions need iOS or macOS 26 or later with Apple Intelligence on. [FEEDBACK.md](FEEDBACK.md#offline-in-the-native-app)
 - **Pricing preview.** On the web the preview can be edited in place (click a title,
   plan name, description, badge, button, feature or footnote and type); the native

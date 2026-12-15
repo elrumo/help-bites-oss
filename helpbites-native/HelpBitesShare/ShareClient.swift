@@ -25,6 +25,8 @@ enum ShareError: LocalizedError {
 /// The project row, cut down to what an item needs.
 struct ShareProject: Decodable, Identifiable {
   let id, name: String
+  /// Its icon or logo, shown in the project menu.
+  let iconUrl: String?
   let board: ShareBoard?
   let feedback: Feedback?
   struct Feedback: Decodable { let enabled: Bool?; let roadmap: Bool? }
@@ -160,6 +162,9 @@ struct ShareClient {
     guard (200..<300).contains(http.statusCode) else {
       if http.statusCode == 401 { throw ShareError.signedOut }
       let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+      // The proxy in front answering for a HelpBites that did not (down, or restarting for a deploy): as good as no
+      // network, so the item waits in the outbox for the app to send (APIClient.load does the same).
+      if [502, 503, 504].contains(http.statusCode), body?.statusMessage == nil, body?.message == nil { throw URLError(.cannotConnectToHost) }
       throw ShareError.server(body?.statusMessage ?? body?.message ?? body?.error ?? String(localized: "Request failed (\(http.statusCode))."))
     }
     return try JSONDecoder().decode(Value.self, from: data)

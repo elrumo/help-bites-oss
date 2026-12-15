@@ -29,6 +29,8 @@ struct SharedImage: Identifiable {
   var phase = Phase.loading
   var error = ""
   var projects: [ShareProject] = []
+  /// Each project's icon, drawn small and rounded here since a menu shows a picture only as it is given.
+  var icons: [String: UIImage] = [:]
   var agents: [ShareAgent] = []
 
   private(set) var projectId = ""
@@ -137,6 +139,31 @@ struct SharedImage: Identifiable {
     // What was shared before the form was ready is kept now, so closing it at once loses nothing.
     saveDraft()
     images.forEach { startUpload($0.id) }
+    await loadIcons()
+  }
+
+  /// The projects' icons, all at once; one that does not load (offline, an SVG) leaves its project without.
+  private func loadIcons() async {
+    let wanted = projects.compactMap { project in project.iconUrl.flatMap(URL.init(string:)).map { (project.id, $0) } }
+    await withTaskGroup(of: (String, UIImage?).self) { group in
+      for (id, url) in wanted {
+        group.addTask { (id, (try? await URLSession.shared.data(from: url)).flatMap { Self.tile($0.0) }) }
+      }
+      for await (id, icon) in group { icons[id] = icon }
+    }
+  }
+
+  /// An icon as the app's ProjectTile draws it: a rounded square, filled, at the size of a line of text.
+  nonisolated private static func tile(_ data: Data) -> UIImage? {
+    let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 96]
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+    let side: CGFloat = 22
+    let scale = side / CGFloat(min(image.width, image.height))
+    let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+    return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+      UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: side, height: side), cornerRadius: side * 0.28).addClip()
+      UIImage(cgImage: image).draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
+    }.withRenderingMode(.alwaysOriginal)
   }
 
   /// Another project has its own statuses, labels and feedback: those start over. Files uploaded for the other
@@ -527,7 +554,8 @@ struct SharedImage: Identifiable {
   // MARK: Title
 
   /// The AI reads the description and writes the title (a spinner shows in the field meanwhile). `manual` is the AI
-  /// button: it replaces a title and says why when it fails. Otherwise a title typed in the meantime stays.
+  /// button: it replaces a title and says why when it fails. Otherwise a title typed in the meantime stays. When the
+  /// server can't be reached or its AI fails, Apple Intelligence on this device writes it, where there is one.
   func writeTitle(manual: Bool = false) async {
     let description = details.trimmed
     guard !description.isEmpty, let client, !projectId.isEmpty else { return }
@@ -542,13 +570,12 @@ struct SharedImage: Identifiable {
       if offline { throw URLError(.notConnectedToInternet) }
       let reply: Reply = try await client.send("/v1/admin/board-items/suggest-title", query: ["project": projectId], body: Body(description: description))
       written = reply.title
-    } catch is URLError {
-      // Offline: Apple Intelligence on this device writes it, where there is one.
-      offline = true
-      written = await BoardTitle.onDevice(description)
-      if written == nil, manual, run == titleRun { self.error = String(localized: "The server can't be reached, and Apple Intelligence isn't available on this device to write the title.") }
     } catch {
-      if manual, run == titleRun { self.error = error.localizedDescription }
+      if error is URLError { offline = true }
+      written = await BoardTitle.onDevice(description)
+      if written == nil, manual, run == titleRun {
+        self.error = error is URLError ? String(localized: "The server can't be reached, and Apple Intelligence isn't available on this device to write the title.") : error.localizedDescription
+      }
     }
     guard let written, run == titleRun, manual || title.trimmed.isEmpty else { return }
     title = String(written.prefix(BoardTitle.maxLength))
@@ -565,7 +592,7 @@ struct SharedImage: Identifiable {
   // MARK: Public description
 
   /// The AI button on the public description: writes what the roadmap shows from the title and description, replacing
-  /// it. Offline, Apple Intelligence on this device writes it, as it does the title.
+  /// it. Offline or when the server's AI fails, Apple Intelligence on this device writes it, as it does the title.
   func writePublicDescription() async {
     let description = details.trimmed
     guard !description.isEmpty, let client, !projectId.isEmpty else { return }
@@ -580,12 +607,12 @@ struct SharedImage: Identifiable {
       if offline { throw URLError(.notConnectedToInternet) }
       let reply: Reply = try await client.send("/v1/admin/board-items/suggest-public-description", query: ["project": projectId], body: Body(title: title, description: description))
       written = reply.publicDescription
-    } catch is URLError {
-      offline = true
-      written = await BoardTitle.publicOnDevice(title: title, description: description)
-      if written == nil, run == publicRun { self.error = String(localized: "The server can't be reached, and Apple Intelligence isn't available on this device to write the public description.") }
     } catch {
-      if run == publicRun { self.error = error.localizedDescription }
+      if error is URLError { offline = true }
+      written = await BoardTitle.publicOnDevice(title: title, description: description)
+      if written == nil, run == publicRun {
+        self.error = error is URLError ? String(localized: "The server can't be reached, and Apple Intelligence isn't available on this device to write the public description.") : error.localizedDescription
+      }
     }
     if let written, run == publicRun { publicDescription = written }
   }

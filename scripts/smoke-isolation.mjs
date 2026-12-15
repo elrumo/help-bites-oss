@@ -250,6 +250,8 @@ await attempt('delete A\'s assistant', `/v1/admin/support-agents/${assistant.id}
 await attempt('edit A\'s board item', `/v1/admin/board-items/${item.id}`, { method: 'PATCH', body: { title: 'pwned' } })
 await attempt('list A\'s board', `/v1/admin/board-items?project=${project.id}`)
 await attempt('delete A\'s board item', `/v1/admin/board-items/${item.id}`, { method: 'DELETE' })
+await attempt('move A\'s board item into B', `/v1/admin/board-items/${item.id}/move`, { method: 'POST', body: { projectId: projectB.id } })
+check(refused((await call(`/v1/admin/board-items/${item.id}/move`, { ...A, method: 'POST', body: { projectId: projectB.id } })).status), 'A cannot move its board item into B\'s project')
 await attempt('plan A\'s feedback post', `/v1/admin/board-items/from-feedback?project=${project.id}`, { method: 'POST', body: { postId: post.id, ai: false } })
 await attempt('write a title in A\'s project', `/v1/admin/board-items/suggest-title?project=${project.id}`, { method: 'POST', body: { description: 'Export contacts' } })
 await attempt('list A\'s changelog', `/v1/admin/changelog/entries?project=${project.id}`)

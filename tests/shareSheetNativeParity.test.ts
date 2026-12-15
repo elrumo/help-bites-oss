@@ -102,3 +102,14 @@ test('the app and the sheet start a new item from the board\'s description templ
   expect(client).toContain('var template: String?')
   expect(model).toContain('board?.template?.trimmed')
 })
+
+test('the app and the sheet read a proxy\'s 502, 503 or 504 as no answer, and the background refresh is declared', () => {
+  // A gateway answering for a HelpBites that is down or restarting: the item waits in the outbox instead of failing.
+  // The server's own 502/503 errors carry a statusMessage and stay refusals.
+  for (const source of [client, read('App/Core/APIClient.swift')]) {
+    expect(source).toMatch(/\[502, 503, 504\]\.contains\(http\.statusCode\), \w+\?\.statusMessage == nil, \w+\?\.message == nil/)
+  }
+  const task = /static let refreshTask = "([^"]+)"/.exec(read('App/Features/Board/PlanningSync.swift'))?.[1]
+  expect(task).toBeTruthy()
+  expect(read('App/Info.plist')).toContain(`<string>${task}</string>`)
+})

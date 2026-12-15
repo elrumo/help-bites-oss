@@ -631,7 +631,13 @@
     "pillVideos": "{count} vídeo | {count} vídeos",
     "pillRelated": "{count} element relacionat | {count} elements relacionats",
     "pillError": "Creat des d'un error",
-    "saveLists": "Desa estats i etiquetes"
+    "saveLists": "Desa estats i etiquetes",
+    "moveToProject": "Mou a un projecte…",
+    "clickAgainMove": "Torna a fer clic per moure a {project}",
+    "moveHint": "Allà rep un número nou. Es treuen la seva èpica, la seva versió i els enllaços amb el feedback, les converses i els elements d'aquest projecte.",
+    "moveError": "No s'ha pogut moure",
+    "movedTo": "Mogut a {project} com a #{number}",
+    "openMoved": "Obre"
   },
   "style": {
     "useProject": "Fes servir l'estil del projecte",

@@ -88,10 +88,22 @@ struct AppShell: View {
       } else {
         workspace.inbox.stop()
         workspace.stopAttention()
+        #if os(iOS)
+        // What waits now, or what the share sheet keeps meanwhile, goes up in the background too.
+        if phase == .background { PlanningSync.scheduleRefresh() }
+        #endif
       }
     }
     // Back online: what was made offline goes up.
     .onChange(of: Connectivity.shared.offline) { _, offline in if !offline { workspace.outbox.drain() } }
+    // The network is up but the server gave no answer (down, or restarting for a deploy): ask again every 30 s, so the
+    // app knows when it is back and what waits goes up then.
+    .task(id: Connectivity.shared.offline) {
+      while Connectivity.shared.offline, Connectivity.shared.networkUp, !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(30))
+        let _: MeResponse? = try? await workspace.session.get("/v1/admin/me")
+      }
+    }
     .onChange(of: PushRegistration.shared.pendingConversationID) { _, id in
       guard !id.isEmpty else { return }
       workspace.go(.inbox)

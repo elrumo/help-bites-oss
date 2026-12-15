@@ -9,6 +9,7 @@ import {
   overflowedDescription,
   rankBetween,
   kindCanHave,
+  movedItemPlace,
   readBoardItemInput,
   roadmapGroups,
   toRoadmapItem,
@@ -261,6 +262,15 @@ describe('epics and releases', () => {
     expect(kindCanHave('epic', 'epic')).toBe(false)
     expect(kindCanHave('task', 'release')).toBe(true)
     expect(kindCanHave('epic', 'release')).toBe(true)
+  })
+})
+
+describe('moving to another project', () => {
+  const other: BoardConfig = { ...config, statuses: config.statuses.filter(s => s.key !== 'in-progress'), labels: [{ key: 'api', label: 'API', color: 'neutral' }] }
+
+  test('the same status if the other board has it, else its default; only the labels it has', () => {
+    expect(movedItemPlace(other, 'planned', ['editor', 'api'])).toEqual({ status: 'planned', labels: ['api'] })
+    expect(movedItemPlace(other, 'in-progress', [])).toEqual({ status: other.statuses.find(s => s.isDefault)!.key, labels: [] })
   })
 })
 

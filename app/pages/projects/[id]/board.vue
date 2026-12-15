@@ -446,9 +446,12 @@
       <template #footer>
         <div class="flex w-full items-center gap-2">
           <UButton v-if="current" :label="confirmDelete ? $t('board.clickAgainDelete') : $t('board.delete')" icon="i-lucide-trash-2" :color="confirmDelete ? 'error' : 'neutral'" :variant="confirmDelete ? 'solid' : 'ghost'" @click="deleteItem" />
-          <USelectMenu v-if="current && !mergeTarget && mergeCandidates.length" :items="mergeCandidates" value-key="value" class="w-48" :model-value="null" :placeholder="$t('board.mergeInto')" :aria-label="$t('board.mergeInto')" @update:model-value="id => { mergeTarget = id ? String(id) : null }" />
+          <USelectMenu v-if="current && !mergeTarget && !moveTarget && mergeCandidates.length" :items="mergeCandidates" value-key="value" class="w-48" :model-value="null" :placeholder="$t('board.mergeInto')" :aria-label="$t('board.mergeInto')" @update:model-value="id => { mergeTarget = id ? String(id) : null }" />
           <UButton v-if="current && mergeTarget" :label="$t('board.clickAgainMerge', { item: mergeTargetLabel })" icon="i-lucide-merge" color="error" :loading="merging" @click="mergeItem" />
           <UButton v-if="current && mergeTarget" icon="i-lucide-x" color="neutral" variant="ghost" square :aria-label="$t('common.cancel')" @click="mergeTarget = null" />
+          <USelectMenu v-if="current && !mergeTarget && !moveTarget && moveCandidates.length" :items="moveCandidates" value-key="value" class="w-48" :model-value="null" :placeholder="$t('board.moveToProject')" :aria-label="$t('board.moveToProject')" @update:model-value="id => { moveTarget = id ? String(id) : null }" />
+          <UButton v-if="current && moveTarget" :label="$t('board.clickAgainMove', { project: moveTargetLabel })" :title="$t('board.moveHint')" icon="i-lucide-folder-input" color="error" :loading="moving" @click="moveItem" />
+          <UButton v-if="current && moveTarget" icon="i-lucide-x" color="neutral" variant="ghost" square :aria-label="$t('common.cancel')" @click="moveTarget = null" />
           <SaveStatus v-if="current" class="ml-auto" :saving="savingItem" :saved="savedItem" :idle="$t('board.changesSave')" />
           <template v-else>
             <UButton class="ml-auto" :label="$t('common.cancel')" color="neutral" variant="ghost" @click="editorOpen = false" />
@@ -603,6 +606,11 @@ const mergeCandidates = computed(() => items.value
   .filter(item => item.id !== current.value?.id && item.kind === current.value?.kind)
   .map(item => ({ label: `${item.number ? `#${item.number} ` : ''}${item.title}`, value: item.id })))
 const mergeTargetLabel = computed(() => mergeCandidates.value.find(c => c.value === mergeTarget.value)?.label || '')
+// Projects the open item can move to: the workspace's others with planning on.
+const moveCandidates = computed(() => projects.value
+  .filter(p => p.id !== id && p.board?.enabled)
+  .map(p => ({ label: p.name, value: p.id })))
+const moveTargetLabel = computed(() => moveCandidates.value.find(c => c.value === moveTarget.value)?.label || '')
 const assigneeItems = computed(() => [{ label: t('board.unassigned'), value: 'unassigned' }, ...agents.value.map(agent => ({ label: agent.name || agent.username, value: agent.id }))])
 const assigneeFilterItems = computed(() => [{ label: t('board.anyone'), value: '__all__' }, ...assigneeItems.value])
 const priorityFilterItems = computed(() => [{ label: t('board.anyPriority'), value: '__all__' }, ...priorityItems.value])
@@ -1060,6 +1068,8 @@ let publicRun = 0
 const confirmDelete = ref(false)
 const mergeTarget = ref<string | null>(null)
 const merging = ref(false)
+const moveTarget = ref<string | null>(null)
+const moving = ref(false)
 const linking = ref(false)
 const itemHistory = ref<BoardItemHistory[]>([])
 const historyLoading = ref(false)
@@ -1098,6 +1108,7 @@ function fill(item: BoardItem | null) {
   editorError.value = ''
   confirmDelete.value = false
   mergeTarget.value = null
+  moveTarget.value = null
   savedItem.value = false
   restored.value = false
 }
@@ -1434,6 +1445,32 @@ async function mergeItem() {
   } finally {
     merging.value = false
     mergeTarget.value = null
+  }
+}
+
+/** Moves the open item to another project: it leaves this board, and a toast links to it there. */
+async function moveItem() {
+  if (!current.value || !moveTarget.value) return
+  const target = moveTarget.value
+  const project = moveTargetLabel.value
+  moving.value = true
+  editorError.value = ''
+  try {
+    const { item } = await api<{ item: BoardItem }>(`/admin/board-items/${current.value.id}/move`, { method: 'POST', body: { projectId: target } })
+    // Its epic's progress and its related items' links changed too: read the board again.
+    await loadItems()
+    editorOpen.value = false
+    toast.add({
+      title: t('board.movedTo', { project, number: item.number }),
+      icon: 'i-lucide-folder-input',
+      color: 'success',
+      actions: [{ label: t('board.openMoved'), onClick: () => { void navigateTo(`/projects/${target}/board?item=${item.id}`) } }]
+    })
+  } catch (e: any) {
+    editorError.value = e?.message || t('board.moveError')
+  } finally {
+    moving.value = false
+    moveTarget.value = null
   }
 }
 

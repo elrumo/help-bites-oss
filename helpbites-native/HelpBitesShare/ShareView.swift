@@ -139,7 +139,7 @@ struct ShareView: View {
 
     if model.projects.count > 1 {
       VStack(spacing: 0) {
-        pickerRow("Project", selection: Binding(get: { model.projectId }, set: { model.select(project: $0) }), options: model.projects.map { ($0.id, $0.name) })
+        pickerRow("Project", selection: Binding(get: { model.projectId }, set: { model.select(project: $0) }), options: model.projects.map { ($0.id, $0.name) }, icon: { model.icons[$0] })
       }
       .shareCard()
     }
@@ -258,16 +258,21 @@ struct ShareView: View {
 
   // MARK: Fields
 
-  private func pickerRow<Value: Hashable>(_ title: LocalizedStringKey, selection: Binding<Value>, options: [(Value, String)]) -> some View {
+  /// `icon`: a picture beside an option (a project's icon), in the menu and on the row.
+  private func pickerRow<Value: Hashable>(_ title: LocalizedStringKey, selection: Binding<Value>, options: [(Value, String)], icon: @escaping (Value) -> UIImage? = { _ in nil }) -> some View {
     HStack {
       Text(title)
       Spacer(minLength: 12)
       Menu {
         Picker(title, selection: selection) {
-          ForEach(options, id: \.0) { option in Text(option.1).tag(option.0) }
+          ForEach(options, id: \.0) { option in
+            if let image = icon(option.0) { Label { Text(option.1) } icon: { Image(uiImage: image) }.tag(option.0) }
+            else { Text(option.1).tag(option.0) }
+          }
         }
       } label: {
         HStack(spacing: 4) {
+          if let image = icon(selection.wrappedValue) { Image(uiImage: image).padding(.trailing, 2) }
           Text(options.first { $0.0 == selection.wrappedValue }?.1 ?? "").lineLimit(1)
           Image(systemName: "chevron.up.chevron.down").font(.caption2)
         }

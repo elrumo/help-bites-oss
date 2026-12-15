@@ -10,6 +10,7 @@ import {
   DEFAULT_FEEDBACK_CONFIG,
   FEEDBACK_BODY_MAX_LENGTH,
   FEEDBACK_TITLE_MAX_LENGTH,
+  defaultFeedbackStatus,
   feedbackStatusDefinition,
   normalizeFeedbackKey,
   readDate,
@@ -566,4 +567,17 @@ export function roadmapGroups<T extends { status: string, targetDate?: string | 
 /** An epic holds cards; a release (a changelog release) holds cards and epics. */
 export function kindCanHave(kind: BoardItemKind, parent: 'epic' | 'release'): boolean {
   return parent === 'epic' ? kind === 'task' : true
+}
+
+// ---- moving to another project ----------------------------------------------
+
+/**
+ * Where an item moved to another project's board lands: the same status when that board has it, else its default
+ * one, and only the labels that board also has.
+ */
+export function movedItemPlace(board: Pick<BoardConfig, 'statuses' | 'labels'>, status: string, labels: string[]): { status: string, labels: string[] } {
+  return {
+    status: board.statuses.some(s => s.key === status) ? status : defaultFeedbackStatus(board).key,
+    labels: labels.filter(label => board.labels.some(l => l.key === label))
+  }
 }

@@ -614,6 +614,7 @@ struct ImagePreview: View {
             .scaleEffect(steady * pinch)
             .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }.onEnded { value in steady = min(max(steady * value.magnification, 1), 5) })
             .onTapGesture(count: 2) { withAnimation { steady = 1 } }
+            .contextMenu { Button { Task { _ = await Clipboard.copyImage(at: url) } } label: { Label("Copy image", systemImage: "doc.on.doc") } }
         } placeholder: { ProgressView().tint(.white) }
       }
     }

@@ -631,7 +631,13 @@
     "pillVideos": "동영상 {count}개 | 동영상 {count}개",
     "pillRelated": "관련 항목 {count}개 | 관련 항목 {count}개",
     "pillError": "오류에서 생성됨",
-    "saveLists": "상태 및 라벨 저장"
+    "saveLists": "상태 및 라벨 저장",
+    "moveToProject": "프로젝트로 이동…",
+    "clickAgainMove": "다시 클릭하여 {project}(으)로 이동",
+    "moveHint": "이동한 곳에서 새 번호를 받습니다. 에픽, 릴리스, 이 프로젝트의 피드백·대화·항목과의 링크는 제거됩니다.",
+    "moveError": "이동할 수 없습니다",
+    "movedTo": "{project}(으)로 #{number}(으)로 이동했습니다",
+    "openMoved": "열기"
   },
   "style": {
     "useProject": "프로젝트 스타일 사용",

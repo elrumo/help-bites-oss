@@ -631,7 +631,13 @@
     "pillVideos": "動画 {count} 件 | 動画 {count} 件",
     "pillRelated": "関連項目 {count} 件 | 関連項目 {count} 件",
     "pillError": "エラーから作成",
-    "saveLists": "ステータスとラベルを保存"
+    "saveLists": "ステータスとラベルを保存",
+    "moveToProject": "プロジェクトに移動…",
+    "clickAgainMove": "もう一度クリックして{project}に移動",
+    "moveHint": "移動先で新しい番号が付きます。エピック、リリース、このプロジェクトのフィードバック・会話・アイテムへのリンクは外れます。",
+    "moveError": "移動できませんでした",
+    "movedTo": "{project}に#{number}として移動しました",
+    "openMoved": "開く"
   },
   "style": {
     "useProject": "プロジェクトのスタイルを使う",

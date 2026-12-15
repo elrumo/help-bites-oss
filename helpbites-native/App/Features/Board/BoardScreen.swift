@@ -281,10 +281,9 @@ struct BoardScreen: View {
     async let rows: ItemsResponse = session.get("/v1/admin/board-items", query: ["project": projectId])
     async let changelog: ReleasesResponse = session.get("/v1/admin/changelog/releases", query: ["project": projectId])
     let (result, releaseList) = try await (rows, changelog)
-    items = result.items
     releases = releaseList.releases
     outbox.reload()
-    items += outbox.entries(projectId).map(placeholder)
+    items = result.items.map(overlaid) + outbox.entries(projectId).map(placeholder)
     pruneParentFilters()
   }
 
@@ -311,6 +310,13 @@ struct BoardScreen: View {
     publicKey = project.publicKey
     feedbackRoadmap = project.feedback?.enabled == true && project.feedback?.roadmap == true
     feedbackStatuses = project.feedback?.statuses ?? []
+  }
+
+  /// An item with the edit still waiting for it applied, as it will be once that goes up.
+  func overlaid(_ item: BoardItem) -> BoardItem {
+    guard var edited = outbox.overlay(item) else { return item }
+    edited.statusCategory = config?.status(edited.status)?.category ?? edited.statusCategory
+    return edited
   }
 
   func upsert(_ item: BoardItem) {
@@ -412,8 +418,8 @@ struct BoardScreen: View {
     do { try await assign(itemId, field: field, to: parentId) } catch { alert = error.localizedDescription }
   }
 
-  /// The AI reads a description and proposes a title; nothing is saved. Out of reach of the server, Apple Intelligence on
-  /// this device writes it instead, where there is one.
+  /// The AI reads a description and proposes a title; nothing is saved. When the server can't be reached or its AI
+  /// fails (a 502, no provider set up), Apple Intelligence on this device writes it instead, where there is one.
   func suggestTitle(_ description: String) async throws -> String {
     struct Body: Encodable, Sendable { let description: String }
     struct Reply: Decodable, Sendable { let title: String }
@@ -421,14 +427,17 @@ struct BoardScreen: View {
       if Connectivity.shared.offline { throw APIError.transport(URLError(.notConnectedToInternet)) }
       let reply: Reply = try await session.send("/v1/admin/board-items/suggest-title?project=\(projectId)", body: Body(description: description))
       return reply.title
-    } catch APIError.transport {
+    } catch APIError.cancelled {
+      throw APIError.cancelled
+    } catch {
       if let title = await BoardTitle.onDevice(description) { return title }
+      guard case APIError.transport = error else { throw error }
       throw APIError.server(String(localized: "The server can't be reached, and Apple Intelligence isn't available on this device to write the title."))
     }
   }
 
-  /// The AI writes the public roadmap's text from the title and internal description; nothing is saved. Out of reach
-  /// of the server, Apple Intelligence on this device writes it instead, where there is one.
+  /// The AI writes the public roadmap's text from the title and internal description; nothing is saved. When the server
+  /// can't be reached or its AI fails, Apple Intelligence on this device writes it instead, where there is one.
   func suggestPublicDescription(title: String, description: String) async throws -> String {
     struct Body: Encodable, Sendable { let title: String; let description: String }
     struct Reply: Decodable, Sendable { let publicDescription: String }
@@ -436,16 +445,20 @@ struct BoardScreen: View {
       if Connectivity.shared.offline { throw APIError.transport(URLError(.notConnectedToInternet)) }
       let reply: Reply = try await session.send("/v1/admin/board-items/suggest-public-description?project=\(projectId)", body: Body(title: title, description: description))
       return reply.publicDescription
-    } catch APIError.transport {
+    } catch APIError.cancelled {
+      throw APIError.cancelled
+    } catch {
       if let text = await BoardTitle.publicOnDevice(title: title, description: description) { return text }
+      guard case APIError.transport = error else { throw error }
       throw APIError.server(String(localized: "The server can't be reached, and Apple Intelligence isn't available on this device to write the public description."))
     }
   }
 
-  /// Send only what changed; `.null` clears a value. A waiting card's change goes into what will be uploaded.
+  /// Send only what changed; `.null` clears a value. A waiting card's change goes into what will be uploaded. A change
+  /// to an item on the server that gets no answer (offline, the server down) waits on the device with its files, and the
+  /// board shows it made; so does one made while an earlier one still waits, which it must not overtake.
   func update(_ itemId: String, _ fields: [String: JSONValue]) async throws -> BoardItem {
     var id = itemId
-    var fields = fields
     if PendingItem.isLocal(itemId) {
       await outbox.settled()
       if let entry = try outbox.amend(itemId, fields) {
@@ -458,10 +471,25 @@ struct BoardScreen: View {
       guard let uploaded = outbox.serverId(itemId) else { throw APIError.server(String(localized: "That item no longer exists.")) }
       id = uploaded
     }
-    fields = try await outbox.uploadingFiles(fields, projectId: projectId)
-    let result: ItemResponse = try await session.send("/v1/admin/board-items/\(id)", method: "PATCH", body: fields)
-    upsert(result.item)
-    return result.item
+    await outbox.settled()
+    if Connectivity.shared.offline || outbox.edits[id] != nil { return try queueEdit(id, fields) }
+    do {
+      let sent = try await outbox.uploadingFiles(fields, projectId: projectId)
+      let result: ItemResponse = try await session.send("/v1/admin/board-items/\(id)", method: "PATCH", body: sent)
+      upsert(result.item)
+      return result.item
+    } catch APIError.transport {
+      return try queueEdit(id, fields)
+    }
+  }
+
+  private func queueEdit(_ id: String, _ fields: [String: JSONValue]) throws -> BoardItem {
+    try outbox.queueEdit(id, projectId: projectId, fields)
+    outbox.drain()
+    guard let item = item(id) else { throw APIError.server(String(localized: "That item no longer exists.")) }
+    let edited = overlaid(item)
+    upsert(edited)
+    return edited
   }
 
   func history(_ itemId: String, offset: Int = 0) async throws -> BoardItemHistoryPage {
@@ -507,6 +535,8 @@ struct BoardScreen: View {
     }
     try await session.delete("/v1/admin/board-items/\(id)")
     items.removeAll { $0.id == id }
+    // An edit still waiting for it has nothing left to change.
+    outbox.discardEdit(id)
     // An epic leaves its cards free of it: read them again (the delete itself went through either way).
     if groupsCards { try? await loadItems() }
     pruneParentFilters()
@@ -522,6 +552,42 @@ struct BoardScreen: View {
     upsert(result.into)
     // An epic's cards now belong to the target: read them again.
     if groupsCards { try? await loadItems() }
+  }
+
+  // MARK: Moving to another project
+
+  /// The workspace's other projects with planning on: where an item can move.
+  var moveTargets: [Project] { workspace.projects.filter { $0.id != projectId && $0.board?.enabled == true } }
+  /// A move a card's menu asked for, waiting for the board's confirmation.
+  var projectMove: BoardProjectMove?
+  /// The last move from a card's menu, with its new number: the board's alert says where it went.
+  var projectMoved: BoardProjectMove?
+
+  /// Moves an item to another project's board and returns its new number there. The server drops its epic, release
+  /// and links to this project; `forgetMoved` then takes it off this board.
+  func moveToProject(_ itemId: String, _ target: Project) async throws -> Int? {
+    let body: [String: JSONValue] = ["projectId": .string(target.id)]
+    let result: ItemResponse = try await session.send("/v1/admin/board-items/\(itemId)/move", body: body)
+    return result.item.number
+  }
+
+  /// Takes a moved item off this board and reads the rest again: its epic's progress and its related items changed too.
+  func forgetMoved(_ itemId: String) async {
+    items.removeAll { $0.id == itemId }
+    try? await loadItems()
+    pruneParentFilters()
+  }
+
+  /// The confirmed move from a card's menu: the board's alert says where it went, or why it could not.
+  func confirmProjectMove(_ move: BoardProjectMove) async {
+    do {
+      var moved = move
+      moved.number = try await moveToProject(move.itemId, move.project)
+      await forgetMoved(move.itemId)
+      projectMoved = moved
+    } catch {
+      alert = error.localizedDescription
+    }
   }
 
   /// Link or unlink a feedback post (an id or `#N`) or a conversation.
@@ -598,6 +664,11 @@ extension BoardConfig {
     FeedbackFormat.date(day: day).map { $0.formatted(.dateTime.month(.abbreviated).day()) }
   }
 
+  /// Where a moved item went: "Now #4 in Acme."
+  static func movedLine(_ moved: BoardProjectMove) -> String {
+    moved.number.map { String(localized: "Now #\($0) in \(moved.project.name).") } ?? String(localized: "Now in \(moved.project.name).")
+  }
+
   static func priorityLabel(_ priority: String) -> String { priority.isEmpty ? String(localized: "No priority") : priorityName(priority) }
 
   static func priorityName(_ priority: String) -> String {
@@ -646,6 +717,7 @@ private struct BoardView: View {
       .sheet(isPresented: $showSettings) { BoardSettingsSheet(store: store) }
       .sheet(isPresented: $addingColumn) { AddColumnSheet(store: store) }
       .feedbackErrorAlert($store.alert)
+      .boardProjectMoveAlerts(store)
       .alert("Save current view", isPresented: $namingView) {
         TextField("View name", text: $viewName)
         Button("Save") { Task { await store.saveCurrentView(named: viewName) } }
@@ -1035,6 +1107,7 @@ private struct BoardList: View {
     .contextMenu {
       Button { open(item) } label: { Label("Open", systemImage: "square.and.pencil") }
       BoardParentMenus(item: item, store: store)
+      BoardMoveProjectMenu(item: item, store: store) { store.projectMove = BoardProjectMove(itemId: item.id, project: $0) }
       if !item.isPending, let url = store.itemURL(item) { Button { Clipboard.copy(url.absoluteString) } label: { Label("Copy link", systemImage: "link") } }
     }
   }
@@ -1143,6 +1216,50 @@ private struct BoardParentMenus: View {
 
   private func pick(_ kind: String, _ parentId: String) {
     Task { await store.setParent(item.id, field: kind == "epic" ? "epicId" : "releaseId", to: parentId) }
+  }
+}
+
+/// An item on its way to another project: asked for from a menu, then (with its new number) where it went.
+struct BoardProjectMove: Identifiable {
+  let id = UUID()
+  let itemId: String
+  let project: Project
+  var number: Int?
+}
+
+/// "Move to project" in an item's menus: the workspace's other projects with planning on. Not offered for an item still
+/// waiting to upload, which the server does not have yet.
+struct BoardMoveProjectMenu: View {
+  let item: BoardItem
+  let store: BoardStore
+  let pick: (Project) -> Void
+
+  var body: some View {
+    let targets = store.moveTargets
+    if !item.isPending, !targets.isEmpty {
+      Menu {
+        ForEach(targets) { project in Button(project.name) { pick(project) } }
+      } label: {
+        Label("Move to project", systemImage: "folder")
+      }
+    }
+  }
+}
+
+extension View {
+  /// Asks before a move from a card's menu (what is dropped can't come back), then says where the item went.
+  func boardProjectMoveAlerts(_ store: BoardStore) -> some View {
+    confirmationDialog("Move to another project?", isPresented: Binding(get: { store.projectMove != nil }, set: { if !$0 { store.projectMove = nil } }), titleVisibility: .visible, presenting: store.projectMove) { move in
+      Button("Move to \(move.project.name)", role: .destructive) { Task { await store.confirmProjectMove(move) } }
+    } message: { _ in
+      Text("It gets a new number there. Its epic, release and links to this project's feedback, conversations and items are dropped.")
+    }
+    .alert("Item moved", isPresented: Binding(get: { store.projectMoved != nil }, set: { if !$0 { store.projectMoved = nil } }), presenting: store.projectMoved) { moved in
+      Button("Open \(moved.project.name)") { store.workspace.go(.project(moved.project.id, .board)) }
+      Button("OK", role: .cancel) {}
+    } message: { moved in
+      Text(BoardFormat.movedLine(moved))
+    }
   }
 }
 
@@ -1366,6 +1483,7 @@ private struct BoardColumn: View {
       }
     }
     BoardParentMenus(item: item, store: store)
+    BoardMoveProjectMenu(item: item, store: store) { store.projectMove = BoardProjectMove(itemId: item.id, project: $0) }
     if !item.isPending, let url = store.itemURL(item) { Button { Clipboard.copy(url.absoluteString) } label: { Label("Copy link", systemImage: "link") } }
   }
 }

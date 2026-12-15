@@ -596,7 +596,9 @@
       "relatedItemIds": "Related items",
       "completedAt": "Completed",
       "errorRefs": "Linked errors",
-      "errorKeys": "Error references"
+      "errorKeys": "Error references",
+      "project": "Project",
+      "number": "Number"
     },
     "historySource": {
       "web": "on web",
@@ -737,7 +739,13 @@
     "pillVideos": "{count} video | {count} videos",
     "pillRelated": "{count} related item | {count} related items",
     "pillError": "Filed from an error",
-    "saveLists": "Save statuses and labels"
+    "saveLists": "Save statuses and labels",
+    "moveToProject": "Move to project…",
+    "clickAgainMove": "Click again to move to {project}",
+    "moveHint": "It gets a new number there. Its epic, release and links to this project's feedback, conversations and items are dropped.",
+    "moveError": "Could not move",
+    "movedTo": "Moved to {project} as #{number}",
+    "openMoved": "Open"
   },
   "style": {
     "useProject": "Use the project style",

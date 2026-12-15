@@ -63,6 +63,25 @@ class MarkdownUITextView: UITextView {
   private func makeBar() -> UIView {
     let container = UIInputView(frame: CGRect(x: 0, y: 0, width: 0, height: 44), inputViewStyle: .keyboard)
     container.allowsSelfSizing = true
+    // The floating keyboard of iOS 26 draws nothing behind the bar, so the form showed through its buttons: there the
+    // bar floats as a Liquid Glass capsule of its own above the keyboard.
+    var host: UIView = container
+    var height: CGFloat = 44
+    if #available(iOS 26, *) {
+      let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+      glass.cornerConfiguration = .capsule()
+      glass.clipsToBounds = true
+      glass.translatesAutoresizingMaskIntoConstraints = false
+      container.addSubview(glass)
+      NSLayoutConstraint.activate([
+        glass.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+        glass.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+        glass.topAnchor.constraint(equalTo: container.topAnchor, constant: 4),
+        glass.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -6)
+      ])
+      host = glass.contentView
+      height = 54
+    }
     let scroll = UIScrollView()
     scroll.showsHorizontalScrollIndicator = false
     scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -71,14 +90,14 @@ class MarkdownUITextView: UITextView {
     stack.alignment = .center
     stack.spacing = 2
     stack.translatesAutoresizingMaskIntoConstraints = false
-    container.addSubview(scroll)
+    host.addSubview(scroll)
     scroll.addSubview(stack)
     NSLayoutConstraint.activate([
-      container.heightAnchor.constraint(equalToConstant: 44),
-      scroll.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-      scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-      scroll.topAnchor.constraint(equalTo: container.topAnchor),
-      scroll.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+      container.heightAnchor.constraint(equalToConstant: height),
+      scroll.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+      scroll.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+      scroll.topAnchor.constraint(equalTo: host.topAnchor),
+      scroll.bottomAnchor.constraint(equalTo: host.bottomAnchor),
       stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 8),
       stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -8),
       stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),

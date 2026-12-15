@@ -1,14 +1,19 @@
+#if os(iOS)
+import BackgroundTasks
+#endif
 import Foundation
 import Observation
 
 /// Sends the outbox (`PlanningOutbox`): new planning items made on this device, in the app or the share sheet,
-/// that the server has not taken yet. Every new item goes through it, so none is lost to a dropped connection or a
-/// closed app. It sends on launch, on coming back to the app and when the network returns.
-/// ponytail: only while the app is open; a background task could send them sooner if that is ever missed.
+/// that the server has not taken yet, and edits to items on the server that got no answer (files pasted offline
+/// among them). Every new item goes through it, so none is lost to a dropped connection or a closed app. It sends on
+/// launch, on coming back to the app, when the server answers again, and on iPhone and iPad in a background refresh.
 @MainActor @Observable final class PlanningSync {
   let session: SessionStore
   /// What waits for this server and workspace, oldest first.
   private(set) var pending: [PendingItem] = []
+  /// Edits waiting for this server and workspace, by item id.
+  private(set) var edits: [String: PendingEdit] = [:]
   /// Bumped when an item went up or was refused, so an open board reads its items again.
   private(set) var revision = 0
   /// Uploaded this session: local id → server id, so an editor still open on a waiting item keeps working.
@@ -26,6 +31,7 @@ import Observation
 
   func reload() {
     pending = PlanningOutbox.all().filter { $0.endpoint == session.endpoint && $0.workspaceId == session.workspaceId }
+    edits = Dictionary(PlanningOutbox.allEdits().filter { $0.endpoint == session.endpoint && $0.workspaceId == session.workspaceId }.map { ($0.itemId, $0) }) { $1 }
   }
 
   func entries(_ projectId: String) -> [PendingItem] { pending.filter { $0.projectId == projectId } }
@@ -55,8 +61,8 @@ import Observation
     }
   }
 
-  /// Sends what waits, oldest first, and stops at the first item that gets no answer. One the server refuses keeps
-  /// the reason, which its card shows, and is tried again next time.
+  /// Sends what waits, new items first (oldest first) and then edits, and stops at the first that gets no answer. One the
+  /// server refuses keeps the reason, which a new item's card shows, and is tried again next time.
   func drain() {
     guard run == nil, !session.token.isEmpty else { return }
     run = Task {
@@ -71,19 +77,37 @@ import Observation
   private func sendAll() async {
     reload()
     var changed = false
+    var answered = true
     outbox: for id in pending.map(\.id) where !sending.contains(id) {
       guard var entry = PlanningOutbox.load(id) else { continue }
       do {
         _ = try await deliver(&entry)
       } catch {
         switch error {
-        case APIError.transport, APIError.unauthorized, APIError.cancelled: break outbox
+        case APIError.transport, APIError.unauthorized, APIError.cancelled: answered = false; break outbox
         default:
           entry.error = error.localizedDescription
           try? PlanningOutbox.save(entry)
         }
       }
       changed = true
+    }
+    // An edit goes after the new items, since it may name one (an epic) that was waiting too.
+    if answered {
+      edits: for edit in edits.values.sorted(by: { $0.itemId < $1.itemId }) {
+        do {
+          try await deliver(edit)
+        } catch {
+          switch error {
+          case APIError.transport, APIError.unauthorized, APIError.cancelled: break edits
+          default:
+            var refused = edit
+            refused.error = error.localizedDescription
+            try? PlanningOutbox.save(refused)
+          }
+        }
+        changed = true
+      }
     }
     reload()
     if changed { revision += 1 }
@@ -106,6 +130,14 @@ import Observation
     PlanningOutbox.replace(entry.id, with: created.item.id)
     reload()
     return created.item
+  }
+
+  /// A waiting edit: the files it added go up, then the PATCH. It leaves the outbox once the server has it, unless it was
+  /// changed meanwhile, when the newer one goes next time.
+  private func deliver(_ edit: PendingEdit) async throws {
+    let fields = try await uploadingFiles(edit.fields, projectId: edit.projectId)
+    let _: EmptyBody = try await session.send("/v1/admin/board-items/\(edit.itemId)", method: "PATCH", body: fields)
+    if PlanningOutbox.edit(edit.itemId)?.fields == edit.fields { PlanningOutbox.removeEdit(edit.itemId) }
   }
 
   /// Labels typed while offline join the board's labels (the lists saved whole, as BoardStore.addLabel does); one that
@@ -162,6 +194,60 @@ import Observation
     reload()
     return entry
   }
+
+  /// An edit to an item on the server that could not be sent, merged into the one already waiting for it; files it no
+  /// longer carries are deleted. The caller drains, so it goes at once when the server answers.
+  func queueEdit(_ itemId: String, projectId: String, _ patch: [String: JSONValue]) throws {
+    var edit = PlanningOutbox.edit(itemId) ?? PendingEdit(itemId: itemId, endpoint: session.endpoint, workspaceId: session.workspaceId, projectId: projectId, fields: [:])
+    let before = Set(PlanningOutbox.localFiles(edit.fields))
+    edit.fields.merge(patch) { $1 }
+    edit.error = nil
+    try PlanningOutbox.save(edit)
+    before.subtracting(PlanningOutbox.localFiles(edit.fields)).forEach { try? FileManager.default.removeItem(at: $0) }
+    reload()
+  }
+
+  /// The item as it will be once its waiting edit is sent; nil when none waits.
+  func overlay(_ item: BoardItem) -> BoardItem? {
+    guard let edit = edits[item.id], let data = try? JSONEncoder().encode(item), case .object(let fields)? = try? JSONDecoder().decode(JSONValue.self, from: data) else { return nil }
+    return JSONValue.object(fields.merging(edit.fields) { $1 }).decoded(BoardItem.self)
+  }
+
+  /// The item is gone from the server: its waiting edit is dropped, with the files it carried.
+  func discardEdit(_ itemId: String) {
+    guard let edit = PlanningOutbox.edit(itemId) else { return }
+    PlanningOutbox.localFiles(edit.fields).forEach { try? FileManager.default.removeItem(at: $0) }
+    PlanningOutbox.removeEdit(itemId)
+    reload()
+  }
+
+  /// Why the server refused an item's waiting edit, if it did.
+  func editError(_ itemId: String) -> String? { edits[itemId]?.error }
+
+  #if os(iOS)
+  /// The background refresh that sends what waits while the app is closed (BGTaskSchedulerPermittedIdentifiers).
+  static let refreshTask = "com.helpbites.operator.outbox"
+
+  /// Asks the system to wake the app in a while, for what waits now or what the share sheet keeps meanwhile.
+  static func scheduleRefresh() {
+    let request = BGAppRefreshTaskRequest(identifier: refreshTask)
+    request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+    try? BGTaskScheduler.shared.submit(request)
+  }
+
+  /// The background refresh: what waits goes up, with the session the app keeps on disk; another refresh is asked for
+  /// while something still waits.
+  static func sendInBackground() async {
+    let session = SessionStore()
+    guard !session.token.isEmpty else { return }
+    await session.api.setWorkspace(session.workspaceId)
+    let sync = PlanningSync(session: session)
+    guard !sync.pending.isEmpty || !sync.edits.isEmpty else { return }
+    sync.drain()
+    await sync.settled()
+    if !sync.pending.isEmpty || !sync.edits.isEmpty { scheduleRefresh() }
+  }
+  #endif
 
   /// Deleting a waiting item: it never goes up, and its files go.
   func discard(_ id: String) {
