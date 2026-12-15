@@ -16,7 +16,7 @@
       />
     </div>
 
-    <div ref="box" class="space-y-2 rounded-lg transition-shadow" :class="dragging && !panel ? 'ring-2 ring-primary/60 ring-offset-2 ring-offset-default' : ''" v-on="panel ? {} : { dragenter: onDragEnter, dragleave: onDragLeave, dragover: onDragOver, drop: onDrop }">
+    <div ref="box" :data-attachments-panel="panel || undefined" class="space-y-2 rounded-lg transition-shadow" :class="dragging && !panel ? 'ring-2 ring-primary/60 ring-offset-2 ring-offset-default' : ''" v-on="panel ? {} : { dragenter: onDragEnter, dragleave: onDragLeave, dragover: onDragOver, drop: onDrop }">
       <ul v-if="model.length" class="grid gap-2 sm:grid-cols-2">
         <li v-for="(file, i) in model" :key="file.url" class="group flex items-center gap-2 rounded-lg border border-default p-1.5 text-[13px]">
           <component :is="isMediaMime(file.mime) ? 'button' : 'a'" v-bind="isMediaMime(file.mime) ? { type: 'button', onClick: () => (viewing = file) } : { href: file.url, target: '_blank', rel: 'noopener' }" class="flex min-w-0 flex-1 items-center gap-2 text-left">
@@ -89,9 +89,14 @@ async function upload(files: File[]) {
   if (input.value) input.value.value = ''
 }
 
-// An image pasted anywhere while this panel is open (it is only mounted while its sidebar is) is uploaded and attached,
-// the same as a picked file. Text pastes are left alone.
+// An image pasted anywhere while this field is open (it is only mounted while its sidebar is) is uploaded and attached,
+// the same as a picked file. Text pastes are left alone. A panel field hears pastes on the page; any other field hears them
+// in its own dialog, which runs first, so the nearer field wins. Next to a panel field (the comment box on a board item,
+// mounted even while collapsed) a field only takes a paste made in its own form, and the panel takes the rest.
+let pasteScope: ParentNode = document
 function onPaste(event: ClipboardEvent) {
+  if (event.defaultPrevented) return
+  if (!props.panel && pasteScope.querySelector('[data-attachments-panel]') && !box.value?.closest('form')?.contains(event.target as Node)) return
   const images = [...(event.clipboardData?.items || [])]
     .filter(item => item.kind === 'file' && isImageMime(item.type))
     .map(item => item.getAsFile())
@@ -126,13 +131,14 @@ function onDrop(event: DragEvent) {
 
 const pageDrops = { dragenter: onDragEnter, dragleave: onDragLeave, dragover: onDragOver, drop: onDrop } as Record<string, (event: any) => void>
 onMounted(() => {
-  document.addEventListener('paste', onPaste)
+  if (!props.panel) pasteScope = box.value?.closest('[role="dialog"]') || document
+  pasteScope.addEventListener('paste', onPaste as EventListener)
   if (!props.panel) return
   sidebar.value = box.value?.closest<HTMLElement>('[role="dialog"]') || null
   for (const [name, handler] of Object.entries(pageDrops)) document.addEventListener(name, handler)
 })
 onBeforeUnmount(() => {
-  document.removeEventListener('paste', onPaste)
+  pasteScope.removeEventListener('paste', onPaste as EventListener)
   for (const [name, handler] of Object.entries(pageDrops)) document.removeEventListener(name, handler)
 })
 </script>
