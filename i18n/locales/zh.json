@@ -627,7 +627,9 @@
     "moveHint": "它会在那里获得新编号。它的史诗、版本以及与本项目反馈、对话和条目的链接都会移除。",
     "moveError": "无法移动",
     "movedTo": "已移动到 {project}，编号 #{number}",
-    "openMoved": "打开"
+    "openMoved": "打开",
+    "copyItemLink": "复制链接",
+    "itemLinkCopied": "已复制链接"
   },
   "style": {
     "useProject": "使用项目样式",

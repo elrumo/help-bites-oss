@@ -640,7 +640,9 @@
     "moveHint": "Allí recibe un número nuevo. Se quitan su épica, su versión y sus vínculos con el feedback, las conversaciones y los elementos de este proyecto.",
     "moveError": "No se pudo mover",
     "movedTo": "Movido a {project} como #{number}",
-    "openMoved": "Abrir"
+    "openMoved": "Abrir",
+    "copyItemLink": "Copiar enlace",
+    "itemLinkCopied": "Enlace copiado"
   },
   "style": {
     "useProject": "Usar el estilo del proyecto",

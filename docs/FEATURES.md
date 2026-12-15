@@ -369,8 +369,10 @@ Sections 1–12 are in every build. Section 13 is the hosted edition only. See
 - **Move to another project.** *Move to project…* moves an item (a card, or an epic with no cards) to another project of
   the workspace with Planning on: it keeps its text, files, comments and history, gets a new number there and the same
   status (or that board's default) and the labels that board has; its epic, release and links to the old project are
-  dropped. Panel (item editor), native app (editor and a card's menu), API and MCP.
+  dropped. Panel (item editor and a card's menu), native app (editor and a card's menu), API and MCP.
   [FEEDBACK.md](FEEDBACK.md#planning--roadmap)
+- **Card menu.** Right-click a card or a list row in the panel (long-press one in the app): open it, change its status,
+  priority, assignee, epic or release, move it to another project or copy its link. [FEEDBACK.md](FEEDBACK.md#planning--roadmap)
 - **Large files without base64.** An assistant or script asks for a 15-minute upload URL and `curl -T`s a local file to it
   as raw bytes (`create_attachment_upload` over MCP), next to multipart and public-URL uploads.
   [FEEDBACK.md](FEEDBACK.md#images-files-and-videos)

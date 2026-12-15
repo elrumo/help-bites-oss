@@ -87,6 +87,7 @@
             <div class="flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto px-2 pb-2 pt-1">
               <div v-for="(item, index) in visibleByColumn[status.key] || []" :key="item.id" class="relative">
                 <div v-if="dragging && dragOver === status.key && dropBefore === item.id" class="pointer-events-none absolute inset-x-1 -top-[5px] h-0.5 rounded-full bg-primary" aria-hidden="true" />
+                <UContextMenu :items="itemMenu(item)">
                 <button
                   type="button"
                   draggable="true"
@@ -127,6 +128,7 @@
                     <span v-if="item.targetDate" class="ml-auto inline-flex items-center gap-0.5" :title="$t('board.targetDate')"><UIcon name="i-lucide-calendar" class="size-3" />{{ dayLabel(item.targetDate) }}</span>
                   </span>
                 </button>
+                </UContextMenu>
               </div>
               <!-- The rest of the column: dropping here appends -->
               <div class="relative min-h-10 flex-1" @dragover.prevent.stop="dragOver = status.key; dropBefore = ''">
@@ -159,7 +161,8 @@
               <div :class="[LIST_GRID, 'border-b border-default bg-elevated/60 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted']">
                 <span>{{ $t('board.colItem') }}</span><span>{{ $t('board.epic') }}</span><span>{{ $t('board.release') }}</span><span>{{ $t('board.assignee') }}</span><span>{{ $t('board.priority') }}</span><span>{{ $t('board.status') }}</span><span>{{ $t('board.targetDate') }}</span><span>{{ $t('board.estimateShort') }}</span>
               </div>
-              <div v-for="item in g.items" :key="item.id" :class="[LIST_GRID, 'border-b border-default px-3 py-1 text-[13px] hover:bg-elevated/50']">
+              <UContextMenu v-for="item in g.items" :key="item.id" :items="itemMenu(item)">
+              <div :class="[LIST_GRID, 'border-b border-default px-3 py-1 text-[13px] hover:bg-elevated/50']">
                 <button type="button" class="flex min-w-0 items-center gap-2 py-1 text-left" @click="openItem(item.id)">
                   <UIcon v-if="item.kind !== 'task'" :name="KIND_ICONS[item.kind]" class="size-3.5 shrink-0 text-primary" :title="$t(`board.kinds.${item.kind}`)" />
                   <span v-if="item.number" class="shrink-0 tabular-nums text-muted">#{{ item.number }}</span>
@@ -191,6 +194,7 @@
                 <input type="date" :value="item.targetDate ? item.targetDate.slice(0, 10) : ''" :class="[CELL, '[color-scheme:light] dark:[color-scheme:dark]']" :aria-label="$t('board.targetDate')" @change="quickPatch(item, { targetDate: ($event.target as HTMLInputElement).value || null })">
                 <input type="number" min="0" max="1000" step="any" :value="item.estimate ?? ''" :class="[CELL, 'text-right tabular-nums']" :aria-label="$t('board.estimate')" @change="quickPatch(item, { estimate: estimateOf(($event.target as HTMLInputElement).value) })">
               </div>
+              </UContextMenu>
               <p v-if="!g.items.length" class="px-3 py-3 text-xs text-dimmed">{{ filtering ? $t('board.nothingMatches') : $t('board.noItems') }}</p>
               <form class="flex items-center gap-2 px-3 py-1.5" @submit.prevent="quickAdd(g)">
                 <UIcon name="i-lucide-plus" class="size-3.5 shrink-0 text-dimmed" />
@@ -872,6 +876,41 @@ function changeStatus(item: BoardItem, status: string) {
   if (!board.value) return
   // Moving statuses also moves the item's done state, which its epic and release count.
   return quickPatch(item, { status }, { statusCategory: feedbackStatusCategory(board.value, status) })
+}
+
+/** A card's (and a list row's) right-click menu: open it, the changes the list's cells make, move it, copy its link. */
+function itemMenu(item: BoardItem) {
+  const choice = (label: string, on: boolean, select: () => unknown) => ({ label, type: 'checkbox' as const, checked: on, onSelect: () => { if (!on) void select() } })
+  const changes = [
+    { label: t('board.status'), icon: 'i-lucide-columns-3', children: (board.value?.statuses || []).map(s => choice(s.label, columnOf(item) === s.key, () => changeStatus(item, s.key))) },
+    { label: t('board.priority'), icon: 'i-lucide-signal', children: [choice(t('board.noPriority'), !item.priority, () => quickPatch(item, { priority: '' })), ...PRIORITIES.map(p => choice(t(PRIORITY_KEYS[p]), item.priority === p, () => quickPatch(item, { priority: p })))] },
+    { label: t('board.assignee'), icon: 'i-lucide-user', children: [choice(t('board.unassigned'), !item.assigneeId, () => quickPatch(item, { assigneeId: '' })), ...agents.value.map(agent => choice(agent.name || agent.username, item.assigneeId === agent.id, () => quickPatch(item, { assigneeId: agent.id })))] },
+    ...(kindCanHave(item.kind, 'epic') ? [{ label: t('board.epic'), icon: KIND_ICONS.epic, children: [choice(t('board.noEpic'), !item.epicId, () => quickPatch(item, { epicId: '' })), ...epics.value.map(epic => choice(parentLabel(epic.id), item.epicId === epic.id, () => quickPatch(item, { epicId: epic.id })))] }] : []),
+    ...(kindCanHave(item.kind, 'release') ? [{ label: t('board.release'), icon: RELEASE_ICON, children: [choice(t('board.noRelease'), !item.releaseId, () => quickPatch(item, { releaseId: '' })), ...releases.value.map(release => choice(release.version, item.releaseId === release.id, () => quickPatch(item, { releaseId: release.id })))] }] : [])
+  ]
+  const elsewhere = [
+    ...(moveCandidates.value.length ? [{ label: t('board.moveToProject'), icon: 'i-lucide-folder-input', children: moveCandidates.value.map(c => ({ label: c.label, onSelect: () => openToMove(item.id, c.value) })) }] : []),
+    { label: t('board.copyItemLink'), icon: 'i-lucide-link', onSelect: () => copyItemLink(item.id) }
+  ]
+  return [[{ label: t('board.openItem'), icon: 'i-lucide-panel-right-open', onSelect: () => openItem(item.id) }], changes, elsewhere]
+}
+
+/** "Move to project" from a menu: opens the item with that project picked, so its footer asks to confirm the move. */
+async function openToMove(itemId: string, projectId: string) {
+  await router.replace({ query: { ...route.query, item: itemId } })
+  // Opening fills the editor, which clears the pick: set it after.
+  await nextTick()
+  moveTarget.value = projectId
+}
+
+async function copyItemLink(itemId: string) {
+  const url = `${appUrl.value}/projects/${id}/board?item=${itemId}`
+  try {
+    await navigator.clipboard.writeText(url)
+    toast.add({ title: t('board.itemLinkCopied'), description: url, icon: 'i-lucide-clipboard-check', color: 'success' })
+  } catch {
+    toast.add({ title: url, icon: 'i-lucide-link' })
+  }
 }
 
 const quickTitle = reactive<Record<string, string>>({})

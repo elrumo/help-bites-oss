@@ -745,7 +745,9 @@
     "moveHint": "It gets a new number there. Its epic, release and links to this project's feedback, conversations and items are dropped.",
     "moveError": "Could not move",
     "movedTo": "Moved to {project} as #{number}",
-    "openMoved": "Open"
+    "openMoved": "Open",
+    "copyItemLink": "Copy link",
+    "itemLinkCopied": "Link copied"
   },
   "style": {
     "useProject": "Use the project style",

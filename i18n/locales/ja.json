@@ -637,7 +637,9 @@
     "moveHint": "移動先で新しい番号が付きます。エピック、リリース、このプロジェクトのフィードバック・会話・アイテムへのリンクは外れます。",
     "moveError": "移動できませんでした",
     "movedTo": "{project}に#{number}として移動しました",
-    "openMoved": "開く"
+    "openMoved": "開く",
+    "copyItemLink": "リンクをコピー",
+    "itemLinkCopied": "リンクをコピーしました"
   },
   "style": {
     "useProject": "プロジェクトのスタイルを使う",

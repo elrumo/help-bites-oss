@@ -637,7 +637,9 @@
     "moveHint": "이동한 곳에서 새 번호를 받습니다. 에픽, 릴리스, 이 프로젝트의 피드백·대화·항목과의 링크는 제거됩니다.",
     "moveError": "이동할 수 없습니다",
     "movedTo": "{project}(으)로 #{number}(으)로 이동했습니다",
-    "openMoved": "열기"
+    "openMoved": "열기",
+    "copyItemLink": "링크 복사",
+    "itemLinkCopied": "링크를 복사했습니다"
   },
   "style": {
     "useProject": "프로젝트 스타일 사용",
