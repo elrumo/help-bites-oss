@@ -1,5 +1,5 @@
 import { createError } from 'h3'
-import { PUSH_ID_KEY, PUSH_KIND, PUSH_LIMITS, emptyPushCounts, readPushAudience, readPushPayload, type PushAudience, type PushCounts, type PushEvent, type PushInstallInput, type PushStatus } from '#shared/push'
+import { PUSH_ID_KEY, PUSH_KIND, PUSH_LIMITS, emptyPushCounts, readPushAudience, readPushPayload, replyPushPayload, type PushAudience, type PushCounts, type PushEvent, type PushInstallInput, type PushStatus } from '#shared/push'
 import { checkApnsKey, sendApnsBatch, type ApnsKey } from './apns'
 import { enqueueJob } from './jobs'
 import { MASTER, useParse, type ParseObject } from './parse'
@@ -9,7 +9,9 @@ import { readCredential, storeCredential } from './secrets'
 // App push notifications (docs/PUSH.md). A project stores its APNs token key (sealed) on itself (`push`); its app
 // registers each install with the public key (PushInstall: a random id the app made, the token Apple gave it, the
 // platform and build, nothing personal); an operator sends a Push to all of them or some, now or later (the `push.send`
-// job). The app reports what happened to notifications, HelpBites' pushes (opened, with the push's id) and its own local
+// job). An install registered with the person's identity token is tied to them (`userId`, their externalId), and the
+// team's replies to that person are pushed to it (`pushReplyToUser`).
+// The app reports what happened to notifications, HelpBites' pushes (opened, with the push's id) and its own local
 // ones (any kind and detail), and those are counted like pricing tables' numbers: into Redis on the way in, then into one
 // PushStat row per project, day, kind, detail and action when someone reads them. `installs` on a row is a HyperLogLog
 // estimate of the different installs that day.
@@ -62,8 +64,11 @@ function projectApnsKey(project: ParseObject): ApnsKey | null {
 
 // ---- installs ---------------------------------------------------------------------------
 
-/** Saves an install, or updates it (a new token, a new version). A token that moved to a new install id leaves the old row. */
-export async function registerPushInstall(project: ParseObject, input: PushInstallInput): Promise<{ created: boolean }> {
+/**
+ * Saves an install, or updates it (a new token, a new version). A token that moved to a new install id leaves the old row.
+ * `userId` ties it to the person signed in on it (their externalId), whose replies then come to it; `''` unties it.
+ */
+export async function registerPushInstall(project: ParseObject, input: PushInstallInput, userId = ''): Promise<{ created: boolean }> {
   const Parse = useParse()
   const projectId = project.id || ''
   const query = () => new Parse.Query('PushInstall').equalTo('projectId', projectId)
@@ -74,8 +79,41 @@ export async function registerPushInstall(project: ParseObject, input: PushInsta
   if (moved.length) await Parse.Object.destroyAll(moved, MASTER)
   const row = mine || new (Parse.Object.extend('PushInstall'))() as ParseObject
   row.set({ project: Parse.Object.extend('Project').createWithoutData(projectId), projectId, ...input, lastSeenAt: new Date() })
+  if (userId) row.set('userId', userId)
+  else row.unset('userId')
   await row.save(null, MASTER)
   return { created: !mine }
+}
+
+/** The person is erased: their installs stay (the app's own pushes still reach them), tied to nobody. */
+export async function untiePushInstalls(project: ParseObject, userId: string): Promise<void> {
+  const rows = await new (useParse()).Query('PushInstall').equalTo('projectId', project.id || '').equalTo('userId', userId).limit(100).find(MASTER)
+  for (const row of rows) row.unset('userId')
+  if (rows.length) await useParse().Object.saveAll(rows, MASTER)
+}
+
+/**
+ * The team (or its assistant) answered a person: a push to each install tied to them, so a guest with no address learns
+ * of it too. Advisory like the mail beside it: never throws, and an install Apple says is gone is forgotten.
+ */
+export async function pushReplyToUser(opts: { project: ParseObject, conversation: ParseObject, endUser: ParseObject, message: ParseObject }): Promise<number> {
+  try {
+    const key = projectApnsKey(opts.project)
+    const userId = String(opts.endUser.get('externalId') || '')
+    if (!key || !userId) return 0
+    const Parse = useParse()
+    const installs = await new Parse.Query('PushInstall').equalTo('projectId', opts.project.id || '').equalTo('userId', userId).limit(20).find(MASTER)
+    if (!installs.length) return 0
+    const sender = String(opts.message.get('senderName') || opts.project.get('fromName') || opts.project.get('name') || '')
+    const payload = replyPushPayload({ conversationId: opts.conversation.id || '', sender, body: String(opts.message.get('body') || '') })
+    const results = await sendApnsBatch(key, installs.map(i => ({ token: String(i.get('token') || ''), sandbox: i.get('sandbox') === true })), payload)
+    const gone = installs.filter((_, i) => results[i]?.status === 'unregistered')
+    if (gone.length) await Parse.Object.destroyAll(gone, MASTER).catch(() => {})
+    return results.filter(r => r.status === 'sent').length
+  } catch (error) {
+    console.warn('[push] reply push not sent:', (error as Error).message)
+    return 0
+  }
 }
 
 export async function forgetPushInstall(project: ParseObject, install: string): Promise<boolean> {
@@ -89,7 +127,7 @@ export type PushInstallGroup = { platform: string, appVersion: string, sandbox: 
 /** The installs by platform, version and build kind: what the compose form counts its audience from. */
 export async function pushInstallGroups(project: ParseObject): Promise<PushInstallGroup[]> {
   const rows = await new (useParse()).Query('PushInstall').aggregate([
-    { $match: { projectId: project.id || '' } },
+    { $match: { projectId: project.id || '', broadcasts: { $ne: false } } },
     { $group: { _id: { platform: '$platform', appVersion: '$appVersion', sandbox: '$sandbox' }, n: { $sum: 1 } } }
   ], MASTER) as Array<{ objectId: { platform?: string, appVersion?: string, sandbox?: boolean }, n: number }>
   return rows.map(r => ({ platform: String(r.objectId?.platform || ''), appVersion: String(r.objectId?.appVersion || ''), sandbox: r.objectId?.sandbox === true, count: Number(r.n) || 0 }))
@@ -218,7 +256,7 @@ export async function runPushSend(pushId: string): Promise<void> {
   let after = ''
   try {
     for (;;) {
-      const query = new Parse.Query('PushInstall').equalTo('projectId', project.id || '').equalTo('sandbox', audience.sandbox).ascending('objectId').limit(1000)
+      const query = new Parse.Query('PushInstall').equalTo('projectId', project.id || '').equalTo('sandbox', audience.sandbox).notEqualTo('broadcasts', false).ascending('objectId').limit(1000)
       if (audience.platform) query.equalTo('platform', audience.platform)
       if (audience.versions.length) query.containedIn('appVersion', audience.versions)
       if (after) query.greaterThan('objectId', after)

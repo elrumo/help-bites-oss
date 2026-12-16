@@ -1568,7 +1568,10 @@ export async function eraseEndUserData(project: ParseObject, who: string | Parse
   const Parse = useParse()
   const externalId = typeof who === 'string' ? who : String(who.get('externalId') || '')
   const counts = { posts: 0, comments: 0, votes: 0, reactions: 0, subscriptions: 0, changelogSubscriptions: 0, conversations: 0, messages: 0, emailLogs: 0, enrollments: 0, files: 0, endUsers: 0, responses: 0 }
-  if (externalId) await eraseFeedbackData(project, externalId, counts)
+  if (externalId) {
+    await eraseFeedbackData(project, externalId, counts)
+    await untiePushInstalls(project, externalId)
+  }
 
   const endUser = typeof who === 'string' ? await findEndUser(project, externalId) : who
   // Changelog subscriptions are keyed by address as often as by user id: one made

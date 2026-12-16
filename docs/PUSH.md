@@ -45,6 +45,25 @@ curl -X DELETE https://helpbites.app/v1/push/pk_…/installs/8f2c1d4e-6b1a-4c55-
 
 When Apple answers a push with 410 (the app is gone from the device), HelpBites forgets the install by itself.
 
+### Replies to the person
+
+Register with the person's identity token as the Bearer (an email-only or guest `eu_…` session, or a token your backend
+signs) and the install is tied to them: every reply the team (or the assistant) writes them is pushed to it, even to a
+guest who gave no address and so gets no reply mail. The alert's title is who wrote and its body the start of the reply;
+`hbConversation` in the payload is the conversation's id, to open it on a tap, and `thread-id` groups a conversation's
+replies.
+
+```bash
+curl -X POST https://helpbites.app/v1/push/pk_…/installs \
+  -H 'content-type: application/json' -H 'authorization: Bearer eu_…' \
+  -d '{ "install": "8f2c1d4e-6b1a-4c55-9d1e-3a7b9c0d2e4f", "token": "<hex APNs token>", "platform": "ios" }'
+```
+
+Add `"broadcasts": false` when the person said no to your news but wants their replies: the install then never gets
+the pushes you send from the Push section, and the audience counts leave it out. Register again without the header when
+the person signs out, to untie it. A token that is no longer valid registers
+the install untied, and erasing the person's data unties their installs.
+
 ## Send a push
 
 From the panel's **Push** section, or the API with an admin key:

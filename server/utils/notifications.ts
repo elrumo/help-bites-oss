@@ -90,6 +90,8 @@ export async function notifyAgentsOfUserMessage(opts: { project: ParseObject, co
  * answers to it come back to the project's address.
  */
 export async function notifyUserOfAgentMessage(opts: { project: ParseObject, conversation: ParseObject, endUser: ParseObject, message: ParseObject }): Promise<Result> {
+  // The person's app installs hear of every reply, address or not (a guest has none).
+  void pushReplyToUser(opts)
   const email = String(opts.endUser.get('email') || opts.endUser.get('pendingEmail') || '').trim()
   if (!isProbablyEmail(email)) return { sent: false, error: 'User has no email' }
   const viaEmail = opts.conversation.get('channel') === 'email'

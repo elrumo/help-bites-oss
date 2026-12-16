@@ -13,6 +13,8 @@ export type PushAction = typeof PUSH_ACTIONS[number]
 export const PUSH_KIND = 'push'
 /** The payload key that carries a HelpBites push's id, so the app can report it opened. */
 export const PUSH_ID_KEY = 'hbPush'
+/** The payload key of a reply's push: the conversation it belongs to, so a tap can open it. */
+export const PUSH_CONVERSATION_KEY = 'hbConversation'
 
 export const PUSH_STATUSES = ['scheduled', 'sending', 'sent', 'failed'] as const
 export type PushStatus = typeof PUSH_STATUSES[number]
@@ -37,7 +39,8 @@ export const PUSH_LIMITS = {
 export type PushAudience = { platform: PushPlatform | null, versions: string[], sandbox: boolean }
 export type PushCounts = { targeted: number, accepted: number, failed: number, unregistered: number }
 export type PushEvent = { kind: string, detail: string, action: PushAction, day: string }
-export type PushInstallInput = { install: string, token: string, platform: PushPlatform, appVersion: string, build: string, sandbox: boolean, locale: string }
+/** `broadcasts` false: an install that only takes the replies to the person on it, never the operator's pushes. */
+export type PushInstallInput = { install: string, token: string, platform: PushPlatform, appVersion: string, build: string, sandbox: boolean, locale: string, broadcasts: boolean }
 
 export const emptyPushCounts = (): PushCounts => ({ targeted: 0, accepted: 0, failed: 0, unregistered: 0 })
 
@@ -69,7 +72,7 @@ export function readPushInstall(body: Record<string, unknown>): { install?: Push
   const build = text(body.build, 32)
   if (build && !VERSION_RE.test(build)) return { error: 'build is a build number such as 42' }
   const locale = text(body.locale, 20)
-  return { install: { install, token, platform, appVersion, build, sandbox: body.sandbox === true, locale: LOCALE_RE.test(locale) ? locale : '' } }
+  return { install: { install, token, platform, appVersion, build, sandbox: body.sandbox === true, locale: LOCALE_RE.test(locale) ? locale : '', broadcasts: body.broadcasts !== false } }
 }
 
 /** Who a push goes to. `sandbox` is a test send: only installs of development builds. */
@@ -93,6 +96,22 @@ export function pushAudienceMatches(audience: PushAudience, install: { platform:
   return !audience.versions.length || audience.versions.includes(install.appVersion)
 }
 
+/**
+ * The push that tells a person the team answered them: who wrote, the start of what they wrote, grouped by
+ * conversation (`thread-id`), and the conversation's id under `hbConversation` for the app to open on a tap.
+ */
+export function replyPushPayload(input: { conversationId: string, sender: string, body: string }): Record<string, unknown> {
+  const body = input.body.replace(/\s+/g, ' ').trim()
+  return {
+    aps: {
+      alert: { title: input.sender.trim().slice(0, PUSH_LIMITS.title) || 'New reply', body: body.length > 180 ? `${body.slice(0, 179)}…` : body || 'Sent you a reply' },
+      sound: 'default',
+      'thread-id': input.conversationId
+    },
+    [PUSH_CONVERSATION_KEY]: input.conversationId
+  }
+}
+
 /** Extra keys for the app beside the alert (`{ whatsNew: "0.9.3" }`): flat, small, never `aps` or the push id's own key. */
 export function readPushPayload(value: unknown): { payload: Record<string, unknown>, errors: string[] } {
   if (value === undefined || value === null || value === '') return { payload: {}, errors: [] }
@@ -100,7 +119,7 @@ export function readPushPayload(value: unknown): { payload: Record<string, unkno
   const payload = value as Record<string, unknown>
   const errors: string[] = []
   for (const key of Object.keys(payload)) {
-    if (!PAYLOAD_KEY_RE.test(key) || key === 'aps' || key === PUSH_ID_KEY) errors.push(`payload cannot use the key "${key.slice(0, 40)}"`)
+    if (!PAYLOAD_KEY_RE.test(key) || key === 'aps' || key === PUSH_ID_KEY || key === PUSH_CONVERSATION_KEY) errors.push(`payload cannot use the key "${key.slice(0, 40)}"`)
   }
   if (new TextEncoder().encode(JSON.stringify(payload)).length > PUSH_LIMITS.payloadBytes) errors.push(`payload is at most ${PUSH_LIMITS.payloadBytes} bytes of JSON`)
   return { payload: errors.length ? {} : payload, errors }

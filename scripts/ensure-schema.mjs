@@ -1356,7 +1356,9 @@ const SCHEMAS = {
   // An install of the project's app that takes pushes (server/utils/push.ts): the random id the app made for itself,
   // the APNs token Apple gave it, ios | macos, its version and build, whether it is a development build (`sandbox`,
   // its token only works with Apple's sandbox) and its locale. Nothing personal. `projectId` beside the pointer is
-  // what the queries and aggregates use.
+  // what the queries and aggregates use. `userId`: the externalId of the person signed in on it when it registered with
+  // their identity token, whose replies are pushed to it. `broadcasts` false: it takes only those replies, never the
+  // operator's pushes (unset on older rows: it takes them).
   PushInstall: {
     fields: {
       project: { type: 'Pointer', targetClass: 'Project' },
@@ -1368,10 +1370,13 @@ const SCHEMAS = {
       build: { type: 'String' },
       sandbox: { type: 'Boolean' },
       locale: { type: 'String' },
+      userId: { type: 'String' },
+      broadcasts: { type: 'Boolean' },
       lastSeenAt: { type: 'Date' }
     },
     indexes: {
       project_install: { projectId: 1, install: 1 },
+      project_user: { projectId: 1, userId: 1 },
       project_token: { projectId: 1, token: 1 },
       project_audience: { projectId: 1, sandbox: 1, platform: 1, appVersion: 1 }
     }

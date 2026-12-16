@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PUSH_LIMITS, pushAudienceMatches, readPushAudience, readPushEvents, readPushInstall, readPushPayload } from '../shared/push'
+import { PUSH_CONVERSATION_KEY, PUSH_LIMITS, pushAudienceMatches, readPushAudience, readPushEvents, readPushInstall, readPushPayload, replyPushPayload } from '../shared/push'
 
 const TOKEN = 'ab'.repeat(32)
 const NOW = new Date('2026-12-13T12:00:00Z')
@@ -7,7 +7,7 @@ const NOW = new Date('2026-12-13T12:00:00Z')
 describe('an install as an app registers it', () => {
   test('keeps the fields it needs and nothing else', () => {
     const { install } = readPushInstall({ install: 'abc-12345', token: TOKEN.toUpperCase(), platform: 'ios', sandbox: true, appVersion: '0.9.3', build: '2612131226', locale: 'en-GB', email: 'ada@example.com' })
-    expect(install).toEqual({ install: 'abc-12345', token: TOKEN, platform: 'ios', appVersion: '0.9.3', build: '2612131226', sandbox: true, locale: 'en-GB' })
+    expect(install).toEqual({ install: 'abc-12345', token: TOKEN, platform: 'ios', appVersion: '0.9.3', build: '2612131226', sandbox: true, locale: 'en-GB', broadcasts: true })
   })
 
   test('refuses what is not an install, a token or a platform', () => {
@@ -21,6 +21,11 @@ describe('an install as an app registers it', () => {
     const { install } = readPushInstall({ install: 'abc-12345', token: TOKEN, platform: 'macos', locale: '../../etc', sandbox: 'yes' })
     expect(install?.locale).toBe('')
     expect(install?.sandbox).toBe(false)
+  })
+
+  test('an install takes the operator\'s pushes unless it says it only wants replies', () => {
+    expect(readPushInstall({ install: 'abc-12345', token: TOKEN, platform: 'ios', broadcasts: 'no' }).install?.broadcasts).toBe(true)
+    expect(readPushInstall({ install: 'abc-12345', token: TOKEN, platform: 'ios', broadcasts: false }).install?.broadcasts).toBe(false)
   })
 })
 
@@ -97,5 +102,27 @@ describe('what an operator sends', () => {
     expect([pushAudienceMatches(real, dev), pushAudienceMatches(real, release)]).toEqual([false, true])
     expect(pushAudienceMatches(readPushAudience({ platform: 'macos' }).audience, release)).toBe(false)
     expect(pushAudienceMatches(readPushAudience({ versions: ['0.9.2'] }).audience, release)).toBe(false)
+  })
+})
+
+describe('the push that tells a person the team answered', () => {
+  test('says who wrote and the start of it, grouped and opened by its conversation', () => {
+    const payload = replyPushPayload({ conversationId: 'Ab12Cd34Ef', sender: 'Elias', body: 'Thanks!\n\nThat is in the next update.' })
+    expect(payload).toEqual({
+      aps: { alert: { title: 'Elias', body: 'Thanks! That is in the next update.' }, sound: 'default', 'thread-id': 'Ab12Cd34Ef' },
+      [PUSH_CONVERSATION_KEY]: 'Ab12Cd34Ef'
+    })
+  })
+
+  test('a long reply is cut, and an empty sender or body still says something', () => {
+    const long = replyPushPayload({ conversationId: 'c', sender: '', body: 'x'.repeat(400) }).aps as { alert: { title: string, body: string } }
+    expect(long.alert.body.length).toBe(180)
+    expect(long.alert.body.endsWith('…')).toBe(true)
+    expect(long.alert.title).toBe('New reply')
+    expect((replyPushPayload({ conversationId: 'c', sender: 'Elias', body: '  ' }).aps as { alert: { body: string } }).alert.body).toBe('Sent you a reply')
+  })
+
+  test('an operator push cannot pose as a reply', () => {
+    expect(readPushPayload({ [PUSH_CONVERSATION_KEY]: 'x' }).errors.length).toBe(1)
   })
 })
