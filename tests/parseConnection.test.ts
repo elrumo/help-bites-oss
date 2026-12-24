@@ -31,6 +31,8 @@ describe('requests to Parse', () => {
   test('the SDK opens a connection for each read and write', async () => {
     Object.assign(process.env, { PARSE_URL: `http://127.0.0.1:${server.port}/parse`, PARSE_ID: 'app', PARSE_MASTER_KEY: 'master' })
     const client = useParse()
+    // Another test file may have set the shared client up first, with its own address.
+    client.serverURL = process.env.PARSE_URL!
     for (let i = 0; i < 3; i++) await new client.Query('Thing').find({ useMasterKey: true })
     await new client.Object('Thing').save({ a: 1 }, { useMasterKey: true })
     expect(connections).toEqual(['close', 'close', 'close', 'close'])
