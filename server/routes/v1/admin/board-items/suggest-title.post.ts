@@ -28,8 +28,10 @@ export default defineEventHandler(async (event) => {
   await rateLimit(`sb:rl:boardtitle:${project.id}`, LIMITS.boardTitleAiPerProject.limit, LIMITS.boardTitleAiPerProject.window)
   let title: string | null = null
   try {
-    const { text } = await chatCompletion(route, { messages: [{ role: 'system', content: BOARD_TITLE_GROUNDING }, { role: 'user', content: boardTitlePrompt(description) }], temperature: 0.3, max_tokens: 120 }, { timeoutMs: 30_000 })
+    // A model that thinks first spends most of max_tokens on that; the title itself is a few words.
+    const { text } = await chatCompletion(route, { messages: [{ role: 'system', content: BOARD_TITLE_GROUNDING }, { role: 'user', content: boardTitlePrompt(description) }], temperature: 0.3, max_tokens: 800 }, { timeoutMs: 30_000 })
     title = readBoardTitle(text)
+    if (!title) console.warn(`[board] title AI gave no title (a reply of ${text.length} characters)`)
   } catch (error) {
     console.error('[board] title AI failed', (error as Error).message)
   }
