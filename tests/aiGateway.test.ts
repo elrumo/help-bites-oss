@@ -175,6 +175,16 @@ describe('credits', () => {
     expect(fetched[0]!.url).toBe('https://api.openai.com/v1/chat/completions')
     expect((fetched[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer k')
   })
+
+  test('an empty reply says why the model stopped', async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => Response.json({ choices: [{ message: { content: '' }, finish_reason: 'length' }] })) as unknown as typeof fetch
+    try {
+      await expect(ai.chatCompletion({ ...platform, workspaceId: '' }, { messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow('LLM returned an empty response (finish_reason: length)')
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
 })
 
 describe('stored credentials', () => {

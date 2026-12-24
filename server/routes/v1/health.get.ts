@@ -87,7 +87,7 @@ async function jobCounts(): Promise<{ pending: number, dead: number }> {
 async function runChecks(): Promise<Checks> {
   const meiliUrl = String(process.env.MEILI_URL || '').replace(/\/+$/, '')
   const [parse, redis, meili, bucket, worker, jobs] = await Promise.all([
-    within(async () => (await fetch(`${process.env.PARSE_URL}/health`, { headers: { 'X-Parse-Application-Id': process.env.PARSE_ID || '' }, signal: AbortSignal.timeout(TIMEOUT_MS) })).ok, false),
+    within(async () => (await fetch(`${process.env.PARSE_URL}/health`, { headers: { ...PARSE_CONNECTION, 'X-Parse-Application-Id': process.env.PARSE_ID || '' }, signal: AbortSignal.timeout(TIMEOUT_MS) })).ok, false),
     within(async () => (await useRedis().ping()) === 'PONG', false),
     meiliConfigured() ? within(async () => (await fetch(`${meiliUrl}/health`, { signal: AbortSignal.timeout(TIMEOUT_MS) })).ok, false) : undefined,
     s3Configured() ? within(s3BucketReachable, false) : undefined,

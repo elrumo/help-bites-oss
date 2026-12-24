@@ -64,6 +64,7 @@ async function parseBatch(requests: Request[], maintenance = false): Promise<str
   const response = await fetch(`${base.origin}${prefix}/batch`, {
     method: 'POST',
     headers: {
+      ...PARSE_CONNECTION,
       'Content-Type': 'application/json',
       'X-Parse-Application-Id': String(process.env.PARSE_ID),
       'X-Parse-Master-Key': String(process.env.PARSE_MASTER_KEY),

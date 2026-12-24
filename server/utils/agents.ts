@@ -26,7 +26,7 @@ export async function createAgent(input: { username?: unknown, password?: unknow
 
   const res = await fetch(`${process.env.PARSE_URL}/users`, {
     method: 'POST',
-    headers: { 'X-Parse-Application-Id': process.env.PARSE_ID || '', 'X-Parse-Master-Key': process.env.PARSE_MASTER_KEY || '', 'Content-Type': 'application/json' },
+    headers: { ...PARSE_CONNECTION, 'X-Parse-Application-Id': process.env.PARSE_ID || '', 'X-Parse-Master-Key': process.env.PARSE_MASTER_KEY || '', 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password, tourPending: true, ...(email ? { email } : {}), ...(name ? { name } : {}) })
   })
   const body = await res.json().catch(() => ({})) as { objectId?: string, sessionToken?: string, error?: string, code?: number }
@@ -62,7 +62,7 @@ export async function setAgentPassword(id: string, password: string): Promise<vo
   if (password.length < 8) throw createError({ statusCode: 400, statusMessage: 'Password must be at least 8 characters' })
   const res = await fetch(`${process.env.PARSE_URL}/users/${id}`, {
     method: 'PUT',
-    headers: { 'X-Parse-Application-Id': process.env.PARSE_ID || '', 'X-Parse-Master-Key': process.env.PARSE_MASTER_KEY || '', 'Content-Type': 'application/json' },
+    headers: { ...PARSE_CONNECTION, 'X-Parse-Application-Id': process.env.PARSE_ID || '', 'X-Parse-Master-Key': process.env.PARSE_MASTER_KEY || '', 'Content-Type': 'application/json' },
     body: JSON.stringify({ password })
   })
   if (!res.ok) {
@@ -99,7 +99,7 @@ export async function verifyAgentPassword(username: string, password: string): P
   if (!username || !password) return false
   const res = await fetch(`${process.env.PARSE_URL}/verifyPassword`, {
     method: 'POST',
-    headers: { 'X-Parse-Application-Id': process.env.PARSE_ID || '', 'X-Parse-Master-Key': process.env.PARSE_MASTER_KEY || '', 'Content-Type': 'application/json' },
+    headers: { ...PARSE_CONNECTION, 'X-Parse-Application-Id': process.env.PARSE_ID || '', 'X-Parse-Master-Key': process.env.PARSE_MASTER_KEY || '', 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password })
   })
   return res.ok
@@ -129,7 +129,7 @@ export async function sendAgentEmailChangedNotice(agent: ParseObject, previousEm
 export async function loginAgent(username: string, password: string): Promise<{ sessionToken: string, agent: { id: string, username: string, email: string, name: string } } | null> {
   const res = await fetch(`${process.env.PARSE_URL}/login`, {
     method: 'POST',
-    headers: { 'X-Parse-Application-Id': process.env.PARSE_ID || '', 'X-Parse-Master-Key': process.env.PARSE_MASTER_KEY || '', 'Content-Type': 'application/json' },
+    headers: { ...PARSE_CONNECTION, 'X-Parse-Application-Id': process.env.PARSE_ID || '', 'X-Parse-Master-Key': process.env.PARSE_MASTER_KEY || '', 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password })
   })
   const body = await res.json().catch(() => ({})) as { sessionToken?: string, objectId?: string, username?: string, email?: string, name?: string }

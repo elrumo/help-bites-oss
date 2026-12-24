@@ -960,6 +960,11 @@ once the service has a domain, and a call from there is outside the subnet. Pars
 `masterKeyIps` when it refuses one. Also confirm `PARSE_ID` and `PARSE_MASTER_KEY`
 match between the app and `sb-parse`.
 
+**Parse logs `Permission denied for action find on class …`, once per class, at every deploy.**
+Expected. On boot `scripts/ensure-schema.mjs` asks for each class without a key and stops the boot
+if one answers; each refusal is one of those lines, and the app's log sums them up as
+`= 80 classes refuse a stranger`. The same lines at any other time are someone else asking.
+
 **A maintenance script run from your laptop gets `403 unauthorized`.** The same rule: your IP is
 outside the allow-list. Prefer `docker compose exec app bun scripts/<name>.mjs`. To run it from
 your machine instead, set `PARSE_MASTER_KEY_EXTRA_IPS=<your public IP>` and `PARSE_TRUST_PROXY=1`

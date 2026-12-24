@@ -209,10 +209,13 @@ export async function chatCompletion(route: AiRoute, body: { messages: ChatMessa
     body: JSON.stringify({ model: route.model, ...body })
   })
   if (!res.ok) throw new Error(`LLM endpoint returned ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
-  const json = await res.json() as { choices?: { message?: { content?: string } }[], usage?: { prompt_tokens?: number, completion_tokens?: number } }
+  const json = await res.json() as { choices?: { message?: { content?: string }, finish_reason?: string }[], usage?: { prompt_tokens?: number, completion_tokens?: number } }
   await recordAiUsage(route, { inputTokens: json.usage?.prompt_tokens, outputTokens: json.usage?.completion_tokens, costUsd: reportedCost(res.headers) })
   const text = String(json?.choices?.[0]?.message?.content || '').trim()
-  if (!text) throw new Error('LLM returned an empty response')
+  if (!text) {
+    const why = json?.choices?.[0]?.finish_reason
+    throw new Error(`LLM returned an empty response${why ? ` (finish_reason: ${why})` : ''}`)
+  }
   return { text, model: route.model }
 }
 

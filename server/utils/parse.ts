@@ -6,6 +6,14 @@ import Parse from 'parse/node'
 
 let initialized = false
 
+/**
+ * Sent with every request to Parse: a connection of its own, never a pooled one. Parse Server
+ * (Node) closes a connection after six idle seconds, and when it is busy at that moment it drops
+ * the request already waiting on it: ECONNRESET, a 500 for whoever asked. The SDK does not retry
+ * those, and a write can't be retried safely. Connecting costs a fraction of a millisecond.
+ */
+export const PARSE_CONNECTION = { Connection: 'close' } as const
+
 export function useParse(): typeof Parse {
   if (!initialized) {
     const appId = process.env.PARSE_ID
@@ -16,6 +24,7 @@ export function useParse(): typeof Parse {
     }
     Parse.initialize(appId, undefined, masterKey)
     Parse.serverURL = serverURL
+    Parse.CoreManager.set('REQUEST_HEADERS', { ...PARSE_CONNECTION })
     initialized = true
   }
   return Parse

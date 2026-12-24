@@ -2085,7 +2085,7 @@ async function probeAnonymously(classNames) {
   }
   for (const className of open) console.log(`! ${className}: readable without a key`)
   for (const className of unsure) console.log(`? ${className}: the probe got no answer`)
-  if (!open.length && !unsure.length) console.log(`= ${classNames.length} classes refuse a stranger`)
+  if (!open.length && !unsure.length) console.log(`= ${classNames.length} classes refuse a stranger (Parse logs a "Permission denied" for each: that is this check)`)
   return open
 }
 

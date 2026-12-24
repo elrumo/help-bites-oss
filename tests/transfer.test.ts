@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { gzipSync } from 'node:zlib'
 import { CLASS_FEATURES, CLASS_GAUGES, DROP_FIELDS, FILE_KEY_FIELDS, ID_PATHS, IMPORT_ORDER, NOT_PORTABLE, PROJECT_PINNED, fileKeysIn, rewriteFileUrls } from '../shared/transfer'
+import { PARSE_CONNECTION } from '../server/utils/parse'
 import { openSealedSecret, sealSecret } from '../server/utils/secrets'
 
 // Moving data between instances (server/utils/transfer.ts): the rules against
@@ -55,6 +56,7 @@ const fakeParse = {
 Object.assign(globalThis, {
   useParse: () => fakeParse,
   MASTER: {},
+  PARSE_CONNECTION,
   hasFeature: async () => allowed.features,
   checkGauge: async (_ws: unknown, metric: string, add: number) => { gauges.push(`${metric}:${add}`) },
   newPublicKey: () => `pk_${(++counter).toString(16).padStart(24, '0')}`,
